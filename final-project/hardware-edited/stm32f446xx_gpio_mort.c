@@ -27,10 +27,22 @@
 #define PORTE_MODER_REGISTER (GPIOE_BASE_MORT + 0x00)
 #define PORTE_OTYPER_REGISTER (GPIOE_BASE_MORT + 0x04)
 #define PORTE_PUPDR_REGISTER (GPIOE_BASE_MORT + 0x0C)
-#define PORTE_IDR_REGISTER (GPIOE_BASE_MORT + 0x10)
 #define PORTE_AFR2_REGISTER (GPIOE_BASE_MORT + 0x24)
 #define PORTA_MODER_REGISTER (GPIOA_BASE_MORT + 0x00)
 #define PORTA_PUPDR_REGISTER (GPIOA_BASE_MORT + 0x0C)
+
+// Additional addresses for air LEDs and the motor.
+#define PORTC_OTYPER_REGISTER (PORTC_BASE_ADDRESS + 0x04)
+#define PORTC_ODR_REGISTER (PORTC_BASE_ADDRESS + 0x14)
+#define PORTD_ODR_REGISTER (PORTD_BASE_ADDRESS + 0x14)
+#define PORTE_ODR_REGISTER (GPIOE_BASE_MORT + 0x14)
+#define PORTG_MODER_REGISTER (GPIOG_BASE_MORT + 0x00)
+#define PORTG_OTYPER_REGISTER (GPIOG_BASE_MORT + 0x04)
+#define PORTG_PUPDR_REGISTER (GPIOG_BASE_MORT + 0x0C)
+#define PORTG_ODR_REGISTER (GPIOG_BASE_MORT + 0x14)
+#define PORTF_OTYPER_REGISTER (GPIOF_BASE_MORT + 0x04)
+#define PORTF_AFR1_REGISTER (GPIOF_BASE_MORT + 0x20)
+#define GPIO_ODR_OFFSET ((uint32_t)0x14)
 
 // Pin masks and settings.
 #define GPIO_8_MODER ((uint32_t)0x30000)
@@ -53,15 +65,16 @@
 #define GPIO_9_AFR2_AF7 ((uint32_t)0x70)
 #define GPIO_PA3_MODE_MASK ((uint32_t)0xC0)
 #define GPIO_PC0_MODE_MASK ((uint32_t)0x3)
-#define GPIO_PC3_MODE_MASK ((uint32_t)0xC0)
+#define PORTF_MODER_PIN7_MASK ((uint32_t)0xC000)
+#define PORTF_PUPDR_PIN7_MASK ((uint32_t)0xC000)
 #define PORTF_MODER_PIN15_MASK ((uint32_t)0xC0000000)
 #define PORTF_PUPDR_PIN15_MASK ((uint32_t)0xC0000000)
 #define PORTF_PUPDR_PIN15_PULLUP ((uint32_t)0x40000000)
 #define PORTF_IDR_PIN15_MASK ((uint32_t)0x8000)
-#define PORTE_MODER_PIN13_MASK ((uint32_t)0x0C000000)
-#define PORTE_PUPDR_PIN13_MASK ((uint32_t)0x0C000000)
-#define PORTE_PUPDR_PIN13_PULLUP ((uint32_t)0x04000000)
-#define PORTE_IDR_PIN13_MASK ((uint32_t)0x2000)
+#define PORTF_MODER_PIN14_MASK ((uint32_t)0x30000000)
+#define PORTF_PUPDR_PIN14_MASK ((uint32_t)0x30000000)
+#define PORTF_PUPDR_PIN14_PULLUP ((uint32_t)0x10000000)
+#define PORTF_IDR_PIN14_MASK ((uint32_t)0x4000)
 
 // D6 / PE9: fan PWM on Timer 1 channel 1, AF1.
 #define PORTE_MODER_PIN9_MASK ((uint32_t)0xC0000)
@@ -74,6 +87,41 @@
 // PD12: digital input for the fan tachometer interrupt.
 #define PORTD_MODER_PIN12_MASK ((uint32_t)0x03000000)
 #define PORTD_PUPDR_PIN12_MASK ((uint32_t)0x03000000)
+
+// Air LEDs: PD3-PD7, PE2-PE4, PG2-PG3.
+#define PORTD_ODR_AIR_LED_MASK ((uint32_t)0xF8)
+#define PORTD_MODER_AIR_LED_MASK ((uint32_t)0xFFC0)
+#define PORTD_MODER_AIR_LED_OUTPUT ((uint32_t)0x5540)
+#define PORTD_OTYPER_AIR_LED_MASK ((uint32_t)0xF8)
+#define PORTD_PUPDR_AIR_LED_MASK ((uint32_t)0xFFC0)
+#define PORTE_ODR_AIR_LED_MASK ((uint32_t)0x1C)
+#define PORTE_MODER_AIR_LED_MASK ((uint32_t)0x3F0)
+#define PORTE_MODER_AIR_LED_OUTPUT ((uint32_t)0x150)
+#define PORTE_OTYPER_AIR_LED_MASK ((uint32_t)0x1C)
+#define PORTE_PUPDR_AIR_LED_MASK ((uint32_t)0x3F0)
+#define PORTG_ODR_AIR_LED_MASK ((uint32_t)0x0C)
+#define PORTG_MODER_AIR_LED_MASK ((uint32_t)0xF0)
+#define PORTG_MODER_AIR_LED_OUTPUT ((uint32_t)0x50)
+#define PORTG_OTYPER_AIR_LED_MASK ((uint32_t)0x0C)
+#define PORTG_PUPDR_AIR_LED_MASK ((uint32_t)0xF0)
+
+// Motor: PC12 = 1A, PD2 = 2A, PF6 = enable PWM.
+#define PORTC_ODR_PIN12_MASK ((uint32_t)0x1000)
+#define PORTC_MODER_PIN12_MASK ((uint32_t)0x03000000)
+#define PORTC_MODER_PIN12_OUTPUT ((uint32_t)0x01000000)
+#define PORTC_OTYPER_PIN12_MASK ((uint32_t)0x1000)
+#define PORTC_PUPDR_PIN12_MASK ((uint32_t)0x03000000)
+#define PORTD_ODR_PIN2_MASK ((uint32_t)0x04)
+#define PORTD_MODER_PIN2_MASK ((uint32_t)0x30)
+#define PORTD_MODER_PIN2_OUTPUT ((uint32_t)0x10)
+#define PORTD_OTYPER_PIN2_MASK ((uint32_t)0x04)
+#define PORTD_PUPDR_PIN2_MASK ((uint32_t)0x30)
+#define PORTF_OTYPER_PIN6_MASK ((uint32_t)0x40)
+#define PORTF_PUPDR_PIN6_MASK ((uint32_t)0x3000)
+#define PORTF_AFR1_PIN6_MASK ((uint32_t)0x0F000000)
+#define PORTF_AFR1_PIN6_AF3 ((uint32_t)0x03000000)
+#define PORTF_MODER_PIN6_MASK ((uint32_t)0x3000)
+#define PORTF_MODER_PIN6_AF ((uint32_t)0x2000)
 
 // USART3 serial communication.
 void initGpioD8D9AsAF7( void )
@@ -129,20 +177,20 @@ void initGpioC0AsAnalog(void)
     *reg_pointer = *reg_pointer & ~GPIO_PC0_MODE_MASK; // No internal pull.
 }
 
-//Analog inputs: lever.
-void initGpioC3AsAnalog(void)
+// Pumping lever: CN11 pin 11 / PF7, ADC3 channel 5.
+void initGpioF7AsAnalog(void)
 {
     volatile uint32_t * reg_pointer;
 
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOC, ENABLE);
-    reg_pointer = (volatile uint32_t *)PORTC_MODER_REGISTER;
-    *reg_pointer = *reg_pointer & ~GPIO_PC3_MODE_MASK;
-    *reg_pointer = *reg_pointer | GPIO_PC3_MODE_MASK;  // PC3 mode = 11, analog.
-    reg_pointer = (volatile uint32_t *)PORTC_PUPDR_REGISTER;
-    *reg_pointer = *reg_pointer & ~GPIO_PC3_MODE_MASK; // No internal pull.
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOF, ENABLE);
+    reg_pointer = (volatile uint32_t *)PORTF_MODER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTF_MODER_PIN7_MASK;
+    *reg_pointer = *reg_pointer | PORTF_MODER_PIN7_MASK; // Bits 15:14 = 11: analog.
+    reg_pointer = (volatile uint32_t *)PORTF_PUPDR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTF_PUPDR_PIN7_MASK; // No internal pull.
 }
 
-// Clock-arm START sensor inputs.
+// Motor END sensor: CN12 pin 60 / PF15.
 void initGpioF15AsInput(void)
 {
     volatile uint32_t * reg_pointer;
@@ -157,30 +205,25 @@ void initGpioF15AsInput(void)
     *reg_pointer = *reg_pointer | PORTF_PUPDR_PIN15_PULLUP; // Bits 31:30 = 01: pull up to 3.3 V.
 }
 
-// Clock-arm END sensor inputs.
-void initGpioE13AsInput(void)
+// Motor HOME sensor: CN12 pin 50 / PF14.
+void initGpioF14AsInput(void)
 {
     volatile uint32_t * reg_pointer;
 
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOE, ENABLE);
-
-    reg_pointer = (volatile uint32_t *)PORTE_MODER_REGISTER;
-    *reg_pointer = *reg_pointer & ~PORTE_MODER_PIN13_MASK; // Bits 27:26 = 00: input.
-
-    reg_pointer = (volatile uint32_t *)PORTE_PUPDR_REGISTER;
-    *reg_pointer = *reg_pointer & ~PORTE_PUPDR_PIN13_MASK;
-    *reg_pointer = *reg_pointer | PORTE_PUPDR_PIN13_PULLUP; // Bits 27:26 = 01: pull up to 3.3 V.
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOF, ENABLE);
+    reg_pointer = (volatile uint32_t *)PORTF_MODER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTF_MODER_PIN14_MASK; // Bits 29:28 = 00: input.
+    reg_pointer = (volatile uint32_t *)PORTF_PUPDR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTF_PUPDR_PIN14_MASK;
+    *reg_pointer = *reg_pointer | PORTF_PUPDR_PIN14_PULLUP; // Bits 29:28 = 01: pull-up.
 }
 
-
-uint32_t readGpioF15(void)
+uint32_t readGpioF14(void)
 {
-    uint32_t value;
     volatile uint32_t * reg_pointer;
 
     reg_pointer = (volatile uint32_t *)PORTF_IDR_REGISTER;
-    value = *reg_pointer & PORTF_IDR_PIN15_MASK;
-    if(value != 0)
+    if((*reg_pointer & PORTF_IDR_PIN14_MASK) != 0)
     {
         return 1;
     }
@@ -190,14 +233,12 @@ uint32_t readGpioF15(void)
     }
 }
 
-uint32_t readGpioE13(void)
+uint32_t readGpioF15(void)
 {
-    uint32_t value;
     volatile uint32_t * reg_pointer;
 
-    reg_pointer = (volatile uint32_t *)PORTE_IDR_REGISTER;
-    value = *reg_pointer & PORTE_IDR_PIN13_MASK;
-    if(value != 0)
+    reg_pointer = (volatile uint32_t *)PORTF_IDR_REGISTER;
+    if((*reg_pointer & PORTF_IDR_PIN15_MASK) != 0)
     {
         return 1;
     }
@@ -235,4 +276,116 @@ void initGpioD12AsFanTachInput(void)
     *reg_pointer = *reg_pointer & ~PORTD_MODER_PIN12_MASK; // Bits 25:24 = 00: input.
     reg_pointer = (volatile uint32_t *)PORTD_PUPDR_REGISTER;
     *reg_pointer = *reg_pointer & ~PORTD_PUPDR_PIN12_MASK; // External pull-up to 3.3 V.
+}
+
+void initGpioAirLEDs(void)
+{
+    volatile uint32_t * reg_pointer;
+
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOD, ENABLE);
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOE, ENABLE);
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOG, ENABLE);
+
+    // PD3-PD7: initially LOW, output, push-pull, no internal pull.
+    reg_pointer = (volatile uint32_t *)PORTD_ODR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTD_ODR_AIR_LED_MASK;
+    reg_pointer = (volatile uint32_t *)PORTD_MODER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTD_MODER_AIR_LED_MASK;
+    *reg_pointer = *reg_pointer | PORTD_MODER_AIR_LED_OUTPUT;
+    reg_pointer = (volatile uint32_t *)PORTD_OTYPER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTD_OTYPER_AIR_LED_MASK;
+    reg_pointer = (volatile uint32_t *)PORTD_PUPDR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTD_PUPDR_AIR_LED_MASK;
+
+    // PE2-PE4: same output settings.
+    reg_pointer = (volatile uint32_t *)PORTE_ODR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTE_ODR_AIR_LED_MASK;
+    reg_pointer = (volatile uint32_t *)PORTE_MODER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTE_MODER_AIR_LED_MASK;
+    *reg_pointer = *reg_pointer | PORTE_MODER_AIR_LED_OUTPUT;
+    reg_pointer = (volatile uint32_t *)PORTE_OTYPER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTE_OTYPER_AIR_LED_MASK;
+    reg_pointer = (volatile uint32_t *)PORTE_PUPDR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTE_PUPDR_AIR_LED_MASK;
+
+    // PG2-PG3: same output settings.
+    reg_pointer = (volatile uint32_t *)PORTG_ODR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTG_ODR_AIR_LED_MASK;
+    reg_pointer = (volatile uint32_t *)PORTG_MODER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTG_MODER_AIR_LED_MASK;
+    *reg_pointer = *reg_pointer | PORTG_MODER_AIR_LED_OUTPUT;
+    reg_pointer = (volatile uint32_t *)PORTG_OTYPER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTG_OTYPER_AIR_LED_MASK;
+    reg_pointer = (volatile uint32_t *)PORTG_PUPDR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTG_PUPDR_AIR_LED_MASK;
+}
+
+void writeGpioOutput(uint32_t port, uint32_t pinMask, uint32_t value)
+{
+    volatile uint32_t * reg_pointer;
+
+    reg_pointer = (volatile uint32_t *)(port + GPIO_ODR_OFFSET);
+    if(value == 0)
+    {
+        *reg_pointer = *reg_pointer & ~pinMask;
+    }
+    else
+    {
+        *reg_pointer = *reg_pointer | pinMask;
+    }
+}
+
+void initGpioC12D2AsMotorOutputs(void)
+{
+    volatile uint32_t * reg_pointer;
+
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOC, ENABLE);
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOD, ENABLE);
+
+    reg_pointer = (volatile uint32_t *)PORTC_ODR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTC_ODR_PIN12_MASK;
+    reg_pointer = (volatile uint32_t *)PORTC_MODER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTC_MODER_PIN12_MASK;
+    *reg_pointer = *reg_pointer | PORTC_MODER_PIN12_OUTPUT;
+    reg_pointer = (volatile uint32_t *)PORTC_OTYPER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTC_OTYPER_PIN12_MASK;
+    reg_pointer = (volatile uint32_t *)PORTC_PUPDR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTC_PUPDR_PIN12_MASK;
+
+    reg_pointer = (volatile uint32_t *)PORTD_ODR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTD_ODR_PIN2_MASK;
+    reg_pointer = (volatile uint32_t *)PORTD_MODER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTD_MODER_PIN2_MASK;
+    *reg_pointer = *reg_pointer | PORTD_MODER_PIN2_OUTPUT;
+    reg_pointer = (volatile uint32_t *)PORTD_OTYPER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTD_OTYPER_PIN2_MASK;
+    reg_pointer = (volatile uint32_t *)PORTD_PUPDR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTD_PUPDR_PIN2_MASK;
+}
+
+void initGpioF6AsMotorPWM(void)
+{
+    volatile uint32_t * reg_pointer;
+
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOF, ENABLE);
+    reg_pointer = (volatile uint32_t *)PORTF_OTYPER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTF_OTYPER_PIN6_MASK; // Push-pull.
+    reg_pointer = (volatile uint32_t *)PORTF_PUPDR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTF_PUPDR_PIN6_MASK; // No internal pull.
+    reg_pointer = (volatile uint32_t *)PORTF_AFR1_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTF_AFR1_PIN6_MASK;
+    *reg_pointer = *reg_pointer | PORTF_AFR1_PIN6_AF3;
+    reg_pointer = (volatile uint32_t *)PORTF_MODER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTF_MODER_PIN6_MASK;
+    *reg_pointer = *reg_pointer | PORTF_MODER_PIN6_AF;
+}
+
+void writeGpioMotor1A(uint32_t value)
+{
+    writeGpioOutput(GPIOC_BASE_MORT, PORTC_ODR_PIN12_MASK, value);
+}
+
+void writeGpioMotor2A(uint32_t value)
+{
+    writeGpioOutput(GPIOD_BASE_MORT, PORTD_ODR_PIN2_MASK, value);
 }

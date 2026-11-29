@@ -1,5 +1,5 @@
-#ifndef EVENTS_H
-#define EVENTS_H
+#ifndef GAME_EVENTS_H
+#define GAME_EVENTS_H
 
 #include <stdint.h>
 
@@ -14,8 +14,8 @@ enum EventType
     LEVER_REACHED_MINIMUM,
     LEVER_REACHED_MAXIMUM,
     PUMP_COMPLETE,
-    CLOCK_START_CHANGED,
-    CLOCK_END_CHANGED,
+    MOTOR_HOME_CHANGED,
+    MOTOR_END_CHANGED,
     AIR_DECAY_TIMEOUT,
     GAME_TIMEOUT,
     REPOSITION_TIMEOUT,
@@ -37,12 +37,12 @@ struct Event
 };
 
 void initEvents(void);
-void resetStartButtonEvents(void);
+void resetStartButton(void);
 void checkEvents(void);
 void startGameTimers(void);
 void stopGameTimers(void);
-void resetLeverEventChecker(void);
-void refreshSensorEvents(void);
+void resetLeverChecker(void);
+void refreshSensors(void);
 void startRoundTimer(enum EventType event, uint32_t startTime, uint32_t duration);
 
 #endif

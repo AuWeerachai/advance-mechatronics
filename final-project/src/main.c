@@ -2,27 +2,26 @@
 #include "sensors.h"
 #include "motor.h"
 #include "serial.h"
-#include "events.h"
-#include "framework.h"
-#include "services.h"
-#include "state_machine.h"
-#include "targets.h"
-#include "tachometer.h"
+#include "game_events.h"
+#include "game_framework.h"
+#include "game_services.h"
+#include "game_stateMachine.h"
+#include "led.h"
 
 void initProject(void)
 {
     initTimer2();
     initSerial();
+    initFan();
     initMotor();
     initSensors();
-    initTachometer();
+    initAirLEDs();
 
     initFramework();
-    initTargets();
     initServices();
     initStateMachines();
     initEvents();
-    printGameCommands();
+    printGameInstruction();
 }
 
 int main(void)
@@ -31,7 +30,7 @@ int main(void)
     while(1)
     {
         checkEvents();         // Detect changes and post events.
-        serviceEventQueue();   // Handle one event through its service/state machine.
+        sendEvent();   // Handle one event through its service/state machine.
         serviceSerialOutput(); // Send at most one character, only when USART3 is ready.
     }
 }

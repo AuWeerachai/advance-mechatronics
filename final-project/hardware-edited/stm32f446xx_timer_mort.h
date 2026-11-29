@@ -10,4 +10,7 @@ void delayMicroseconds(uint32_t duration);
 void initTimer1FanPWM(void);
 void writeTimer1FanDuty(uint32_t duty);
 
+void initTimer10MotorPWM(void);
+void writeTimer10MotorDuty(uint32_t duty);
+
 #endif

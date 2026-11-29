@@ -1,10 +1,10 @@
 #define _GNU_SOURCE
+#include "config_sensor.h"
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <sys/mman.h>
 #include "game_config.h"
-#include "calibration.h"
 #include "stm32f446xx_dma_controller_mort.h"
 
 #define main firmware_main
@@ -12,30 +12,34 @@
 #undef main
 
 #define REG(a) (*(volatile uint32_t *)(uintptr_t)(a))
-static uint32_t now, motorDuty, clockStart, clockEnd;
+static uint32_t now, fanDuty, motorHome, motorEnd;
 static volatile uint16_t * adc;
 
 // Simulate peripheral inputs/time; use the real sensors, calibration and game code.
 void initTimer2(void) {}
 uint32_t readTimer2(void) { return now; }
 void initUSART3(void) {}
-void initMotor(void) { motorDuty = 0; }
-void writeMotorPower(uint32_t duty) { assert(duty <= 1000); motorDuty = duty; }
-void initTachometer(void) {}
-void checkTachometerEvent(void) {}
+void initFan(void) { fanDuty = 0; }
+void writeFanDuty(uint32_t duty) { assert(duty <= 1000); fanDuty = duty; }
+static uint32_t airLEDCount;
+static int32_t motorPower;
+void initAirLEDs(void) { airLEDCount = 0; }
+void writeAirLEDs(uint32_t count) { assert(count <= 10); airLEDCount = count; }
+void initMotor(void) { motorPower = 0; }
+void writeMotorPower(int32_t power) { motorPower = power; }
 void initGpioA3AsAnalog(void) {}
 void initGpioC0AsAnalog(void) {}
-void initGpioC3AsAnalog(void) {}
+void initGpioF7AsAnalog(void) {}
 void initGpioF15AsInput(void) {}
-void initGpioE13AsInput(void) {}
-uint32_t readGpioF15(void) { return clockStart; }
-uint32_t readGpioE13(void) { return clockEnd; }
+void initGpioF14AsInput(void) {}
+uint32_t readGpioF14(void) { return motorHome; }
+uint32_t readGpioF15(void) { return motorEnd; }
 void initDMA2Stream0(volatile uint16_t * destination, uint32_t count)
 {
     assert(count == 3); adc = destination;
 }
-void initADC1(void) {}
-void startADC1(void) {}
+void initADC3(void) {}
+void startADC3(void) {}
 
 static void settle(void)
 {
@@ -43,7 +47,7 @@ static void settle(void)
     {
         REG(0x40004800) = 0x80;
         checkEvents();
-        serviceEventQueue();
+        sendEvent();
         serviceSerialOutput();
     }
 }
@@ -69,7 +73,7 @@ static uint16_t rawAt(uint32_t cm)
 
 static void resetGameAt(uint32_t startTime)
 {
-    now = startTime; clockStart = 1; clockEnd = 0;
+    now = startTime; motorHome = 1; motorEnd = 0;
     REG(0x40004800) = 0x80;
     initProject();
     adc[0] = SHARP_ADC_30_CM;
@@ -77,7 +81,7 @@ static void resetGameAt(uint32_t startTime)
     adc[2] = 0;
     settle();
     advance(100000);
-    postEvent(START_BUTTON_PRESSED, 0); settle();
+    queEvent(START_BUTTON_PRESSED, 0); settle();
     assert(readGameState() == PLAYING);
     adc[0] = rawAt(readTargetStatus()->distance);
 }
@@ -91,7 +95,7 @@ static void enterHolding(void)
 {
     uint32_t elapsed = now - readTargetStatus()->repositionStartTime;
     advance(TARGET_REPOSITION_US - elapsed);
-    assert(readRoundState() == HOLDING);
+    assert(readCycleState() == HOLDING);
 }
 
 int main(void)
@@ -99,12 +103,12 @@ int main(void)
     assert(mmap((void *)0x40004000, 0x2000, PROT_READ | PROT_WRITE,
                 MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) != MAP_FAILED);
     resetGame();
-    uint32_t goodDuty = motorDuty;
+    uint32_t goodDuty = fanDuty;
     adc[1] = 0; advance(10000);
-    uint32_t badDuty = motorDuty;
+    uint32_t badDuty = fanDuty;
     adc[1] = SHARP_ADC_45_CM; advance(10000);
-    printf("HAND_DROPOUT: normal=%u, one bad sample=%u, recovered=%u (duty /1000)\n", goodDuty, badDuty, motorDuty);
-    assert(goodDuty == 500 && badDuty == 0 && motorDuty == 500);
+    printf("HAND_DROPOUT: normal=%u, one bad sample=%u, recovered=%u (duty /1000)\n", goodDuty, badDuty, fanDuty);
+    assert(goodDuty == 500 && badDuty == 0 && fanDuty == 500);
 
     resetGame();
     advance(TARGET_REPOSITION_US - 10000);
@@ -125,10 +129,10 @@ int main(void)
 
     resetGame();
     adc[1] = SHARP_ADC_MIN; advance(10000);
-    uint32_t edgeDuty = motorDuty;
+    uint32_t edgeDuty = fanDuty;
     adc[1] = SHARP_ADC_MIN - 1; advance(10000);
-    printf("HAND_RANGE_EDGE: ADC %u -> %u duty; ADC %u -> %u duty.\n", SHARP_ADC_MIN, edgeDuty, SHARP_ADC_MIN - 1, motorDuty);
-    assert(edgeDuty == 1000 && motorDuty == 0);
+    printf("HAND_RANGE_EDGE: ADC %u -> %u duty; ADC %u -> %u duty.\n", SHARP_ADC_MIN, edgeDuty, SHARP_ADC_MIN - 1, fanDuty);
+    assert(edgeDuty == 1000 && fanDuty == 0);
 
     // Exact percentage checks using real raw ADC values through the whole game.
     const uint32_t dropoutPercent[] = {0, 10, 20, 21, 30, 100};
@@ -150,18 +154,18 @@ int main(void)
     // A raw value can be wrong while still lying inside the accepted ADC range.
     resetGame();
     adc[1] = SHARP_ADC_70_CM; advance(10000);
-    printf("HAND_VALID_RANGE_SPIKE: one sample at 70 cm commands %u duty.\n", motorDuty);
-    assert(motorDuty == 1000);
+    printf("HAND_VALID_RANGE_SPIKE: one sample at 70 cm commands %u duty.\n", fanDuty);
+    assert(fanDuty == 1000);
 
     // Noise near the raw acceptance boundary can repeatedly switch the command.
     resetGame();
-    uint32_t changes = 0, lastDuty = motorDuty;
+    uint32_t changes = 0, lastDuty = fanDuty;
     for(uint32_t i = 0; i < 20; i++)
     {
         adc[1] = i % 2 == 0 ? SHARP_ADC_MIN : SHARP_ADC_MIN - 1;
         advance(10000);
-        if(motorDuty != lastDuty) changes++;
-        lastDuty = motorDuty;
+        if(fanDuty != lastDuty) changes++;
+        lastDuty = fanDuty;
     }
     printf("HAND_RANGE_EDGE_CHATTER: %u PWM changes in 200 ms.\n", changes);
 
@@ -191,7 +195,7 @@ int main(void)
     resetGame(); adc[0] = 0; advance(TARGET_REPOSITION_US - 20000);
     now += 100000; // No event checks during the simulated stall.
     adc[0] = rawAt(readTargetStatus()->distance); settle();
-    printf("LATE_DEADLINE_CHECK: checked 80 ms late; holding_started=%u.\n", readRoundState() == HOLDING);
+    printf("LATE_DEADLINE_CHECK: checked 80 ms late; holding_started=%u.\n", readCycleState() == HOLDING);
     assert(readGameStatus()->result == FAILED_REPOSITION);
 
     const uint32_t lateness[] = {0, BALL_SAMPLE_MAX_GAP_US, BALL_SAMPLE_MAX_GAP_US + 1, 80000};
@@ -202,7 +206,7 @@ int main(void)
             resetGameAt(wrap ? UINT32_MAX - 2000000U : 0);
             advance(TARGET_REPOSITION_US - 10000);
             now += 10000 + lateness[i]; settle();
-            assert((readRoundState() == HOLDING) == (lateness[i] <= BALL_SAMPLE_MAX_GAP_US));
+            assert((readCycleState() == HOLDING) == (lateness[i] <= BALL_SAMPLE_MAX_GAP_US));
             if(lateness[i] > BALL_SAMPLE_MAX_GAP_US)
                 assert(readGameStatus()->result == FAILED_REPOSITION);
         }
@@ -238,7 +242,7 @@ int main(void)
     puts("LEVER_SPIKE: one full-scale spike followed by low counts as a stroke.");
 
     resetGame();
-    clockEnd = 1; settle(); clockEnd = 0; settle();
+    motorEnd = 1; settle(); motorEnd = 0; settle();
     assert(readGameStatus()->result == FAILED_TIME);
-    puts("CLOCK_END_GLITCH: one observed HIGH ends the game.");
+    puts("MOTOR_END_GLITCH: one observed HIGH ends the game.");
 }

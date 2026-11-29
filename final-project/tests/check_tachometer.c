@@ -1,11 +1,11 @@
 #define _GNU_SOURCE
+#include "config_sensor.h"
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <sys/mman.h>
-#include "tachometer.h"
-#include "fan_config.h"
-#include "events.h"
+#include "sensors.h"
+#include "game_events.h"
 #include "stm32f446xx_interruptcontroller_mort.h"
 #include "stm32f446xx_rcc_mort.h"
 
@@ -14,6 +14,21 @@
 #define PR REG(0x40013C14)
 static uint32_t now, gpioInit, clockInit, events, lastRPM;
 static uint32_t acceptEvent = 1, pulseDuringPost;
+
+void initGpioA3AsAnalog(void) {}
+void initGpioC0AsAnalog(void) {}
+void initGpioF7AsAnalog(void) {}
+void initGpioF14AsInput(void) {}
+void initGpioF15AsInput(void) {}
+uint32_t readGpioF14(void) { return 0; }
+uint32_t readGpioF15(void) { return 0; }
+void initADC3(void) {}
+void startADC3(void) {}
+void initDMA2Stream0(volatile uint16_t * destination, uint32_t count)
+{
+    assert(destination != NULL && count == 3);
+}
+
 uint32_t readTimer2(void) { return now; }
 void initGpioD12AsFanTachInput(void) { gpioInit++; }
 void RCC_APB2PeriphClockCmd(uint32_t bits, FunctionalState_mort state)
@@ -33,7 +48,7 @@ static void pulse(uint32_t count)
     }
 }
 
-uint32_t postEvent(enum EventType type, uint32_t value)
+uint32_t queEvent(enum EventType type, uint32_t value)
 {
     assert(type == FAN_RPM_READY);
     events++; lastRPM = value;
@@ -53,10 +68,10 @@ int main(void)
     REG(0x40013C0C) = 0x3000;
     PR = 0x3000;
     REG(0x40000800) = 0x12345678; // Timer 4 must remain untouched.
-    initTachometer();
+    initSensors();
     if(FAN_TACH_CONNECTED == 0)
     {
-        now = 1000000; checkTachometerEvent();
+        now = 1000000; checkFanRPMEvent();
         assert(!gpioInit && !clockInit && !events);
         assert(IMR == 0x2000 && REG(0x40013814) == 0xAAAA);
         assert(REG(0xE000E104) == 0);
@@ -81,25 +96,25 @@ int main(void)
     assert(events == 0); // The handler never posts into the main-loop event queue.
     puts("PASS: PD12 EXTI routing, rising-edge enable, shared IRQ filtering and pulse counting.");
 
-    now = FAN_TACH_INTERVAL_US - 1; checkTachometerEvent(); assert(!events);
-    now++; checkTachometerEvent(); assert(events == 1 && lastRPM == 6000);
-    now += FAN_TACH_INTERVAL_US; checkTachometerEvent(); assert(lastRPM == 0);
-    now += 750000; pulse(150); checkTachometerEvent(); assert(lastRPM == 6000);
+    now = FAN_TACH_INTERVAL_US - 1; checkFanRPMEvent(); assert(!events);
+    now++; checkFanRPMEvent(); assert(events == 1 && lastRPM == 6000);
+    now += FAN_TACH_INTERVAL_US; checkFanRPMEvent(); assert(lastRPM == 0);
+    now += 750000; pulse(150); checkFanRPMEvent(); assert(lastRPM == 6000);
 
     // Wrap both the pulse count and Timer 2; no main-loop reset of the pulse count.
-    now = UINT32_MAX - 1000; initTachometer(); PR = 0;
-    pulse(65530); now += FAN_TACH_INTERVAL_US; checkTachometerEvent();
-    pulse(100); now += FAN_TACH_INTERVAL_US; checkTachometerEvent();
+    now = UINT32_MAX - 1000; initSensors(); PR = 0;
+    pulse(65530); now += FAN_TACH_INTERVAL_US; checkFanRPMEvent();
+    pulse(100); now += FAN_TACH_INTERVAL_US; checkFanRPMEvent();
     assert(readFanTachPulses() == 94 && lastRPM == 6000);
 
     // A pulse after the snapshot must be retained for the next reading.
     pulseDuringPost = 1;
-    now += FAN_TACH_INTERVAL_US; checkTachometerEvent(); assert(lastRPM == 0);
-    pulse(99); now += FAN_TACH_INTERVAL_US; checkTachometerEvent(); assert(lastRPM == 6000);
+    now += FAN_TACH_INTERVAL_US; checkFanRPMEvent(); assert(lastRPM == 0);
+    pulse(99); now += FAN_TACH_INTERVAL_US; checkFanRPMEvent(); assert(lastRPM == 6000);
 
     // A full event queue must not discard the interval's pulses.
-    acceptEvent = 0; pulse(100); now += FAN_TACH_INTERVAL_US; checkTachometerEvent();
-    acceptEvent = 1; pulse(100); now += FAN_TACH_INTERVAL_US; checkTachometerEvent();
+    acceptEvent = 0; pulse(100); now += FAN_TACH_INTERVAL_US; checkFanRPMEvent();
+    acceptEvent = 1; pulse(100); now += FAN_TACH_INTERVAL_US; checkFanRPMEvent();
     assert(lastRPM == 6000);
     puts("PASS: tach RPM, actual elapsed time, zero pulses, count/time wrap and pulses retained across reads.");
 }

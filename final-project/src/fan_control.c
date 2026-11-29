@@ -1,10 +1,10 @@
-#include "motor_controller.h"
+#include "config_output.h"
+#include "fan_control.h"
 #include "motor.h"
 
-#include "fan_config.h"
 #include "game_config.h"
 
-uint32_t runMotorController(uint32_t handDistance, uint32_t airLevel)
+uint32_t updateFanFromHand(uint32_t handDistance, uint32_t airLevel)
 {
     uint32_t duty;
     uint32_t airLimit;
@@ -33,6 +33,6 @@ uint32_t runMotorController(uint32_t handDistance, uint32_t airLevel)
     {
         duty = airLimit;
     }
-    writeMotorPower(duty);
+    writeFanDuty(duty);
     return duty;
 }

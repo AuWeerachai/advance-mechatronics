@@ -1,18 +1,52 @@
+#include "config_sensor.h"
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
-#include "targets.h"
+#include "../src/game_stateMachine.c"
 #include "game_config.h"
 
 static uint32_t handReading, leverReading;
+static enum EventType capturedEvent, scheduledEvent;
+static uint32_t scheduledStart, scheduledDuration;
+
+uint32_t queEvent(enum EventType type, uint32_t value)
+{
+    (void)value;
+    capturedEvent = type;
+    return 1;
+}
+
+void startRoundTimer(enum EventType type, uint32_t start, uint32_t duration)
+{
+    scheduledEvent = type;
+    scheduledStart = start;
+    scheduledDuration = duration;
+}
 uint32_t readHandSensor(void) { return handReading; }
 uint32_t readLeverSensor(void) { return leverReading; }
 
 static void prepare(uint32_t start)
 {
-    initTargets();
-    startTargetGame(start);
-    startTargetHolding(start + TARGET_REPOSITION_US);
+    resetCycles();
+    gameState = PLAYING;
+    startCycle(start);
+    assert(readCycleState() == REPOSITIONING);
+    assert(scheduledEvent == REPOSITION_TIMEOUT && scheduledStart == start);
+    assert(scheduledDuration == TARGET_REPOSITION_US);
+    struct Event event = {REPOSITION_TIMEOUT, target.distance, start + TARGET_REPOSITION_US};
+    runCycleStateMachine(event);
+    assert(readCycleState() == HOLDING);
+    assert(scheduledEvent == HOLDING_TIMEOUT && scheduledStart == event.time);
+    assert(scheduledDuration == TARGET_HOLD_US);
+}
+
+static uint32_t holdingPassed(void)
+{
+    capturedEvent = NO_EVENT;
+    struct Event event = {HOLDING_TIMEOUT, target.distance, target.holdingStartTime + TARGET_HOLD_US};
+    runCycleStateMachine(event);
+    assert(capturedEvent == ROUND_PASSED || capturedEvent == ROUND_FAILED);
+    return capturedEvent == ROUND_PASSED;
 }
 
 // Spread in-range time across two separate visits, using timed sensor samples.
@@ -31,37 +65,36 @@ static void holdFor(uint32_t goodTime)
         uint32_t limits[] = {firstGood, firstGood + firstBad, goodTime + firstBad, TARGET_HOLD_US};
         for(unsigned int i = 0; i < 4; i++)
             if(limits[i] > elapsed && limits[i] - elapsed < step) step = limits[i] - elapsed;
-        recordTargetSample(reading, start + elapsed);
+        accumulateHoldingTime(reading, start + elapsed);
         elapsed += step;
-        recordTargetSample(reading, start + elapsed);
+        accumulateHoldingTime(reading, start + elapsed);
     }
 }
 
 int main(void)
 {
     prepare(0);
-    assert(targetSettingsReady());
     uint32_t d = readTargetStatus()->distance;
-    assert(ballIsAtTarget(d) && ballIsAtTarget(d - 3) && ballIsAtTarget(d + 3));
-    assert(!ballIsAtTarget(d - 4) && !ballIsAtTarget(d + 4) && !ballIsAtTarget(0));
+    assert(checkBallPosition(d) && checkBallPosition(d - 3) && checkBallPosition(d + 3));
+    assert(!checkBallPosition(d - 4) && !checkBallPosition(d + 4) && !checkBallPosition(0));
     holdFor(TARGET_REQUIRED_TIME_US);
     assert(readTargetStatus()->timeInRange == TARGET_REQUIRED_TIME_US);
-    assert(targetHoldingPassed());
+    assert(holdingPassed());
     prepare(UINT32_MAX - TARGET_REPOSITION_US - 50000U);
     holdFor(TARGET_REQUIRED_TIME_US - 1);
     assert(readTargetStatus()->timeInRange == TARGET_REQUIRED_TIME_US - 1);
-    assert(!targetHoldingPassed());
+    assert(!holdingPassed());
     puts("PASS: inclusive +/-3 cm, cumulative exact 80% passes, one microsecond below fails, counter wrap.");
 
     prepare(0);
-    recordTargetSample(readTargetStatus()->distance, TARGET_REPOSITION_US + TARGET_HOLD_US);
-    assert(readTargetStatus()->timeInRange == 0 && !targetHoldingPassed());
+    accumulateHoldingTime(readTargetStatus()->distance, TARGET_REPOSITION_US + TARGET_HOLD_US);
+    assert(readTargetStatus()->timeInRange == 0 && !holdingPassed());
     prepare(0);
     holdFor(TARGET_HOLD_US);
     assert(readTargetStatus()->timeInRange == TARGET_HOLD_US);
-    recordTargetSample(readTargetStatus()->distance, TARGET_REPOSITION_US + TARGET_HOLD_US + 10000);
+    accumulateHoldingTime(readTargetStatus()->distance, TARGET_REPOSITION_US + TARGET_HOLD_US + 10000);
     assert(readTargetStatus()->timeInRange == TARGET_HOLD_US);
-    turnTargetOff(); assert(!ballIsAtTarget(d));
+    target.activeLED = targetLED_OFF; assert(!checkBallPosition(d));
     puts("PASS: missing samples earn no hold time, credited time stops at the deadline, inactive targets cannot match.");
     const uint32_t distances[] = {0, TARGET_LED_1_DISTANCE_CM,
                                   TARGET_LED_2_DISTANCE_CM, TARGET_LED_3_DISTANCE_CM};
@@ -71,7 +104,8 @@ int main(void)
     for(uint32_t firstTime = 0; firstTime < 3; firstTime++)
     {
         // Every new game can select any LED, even after another game was active.
-        startTargetGame(firstTime);
+        resetCycles();
+        startCycle(firstTime);
         enum TargetLED first = readTargetStatus()->activeLED;
         assert(first >= targetLED_1 && first <= targetLED_3);
         firstSeen[first] = 1;
@@ -82,9 +116,10 @@ int main(void)
         for(uint32_t value = 0; value < 16; value++)
         {
             handReading = 0; leverReading = 0;
-            startTargetGame(firstTime);
+            resetCycles();
+            startCycle(firstTime);
             handReading = value;
-            selectNextTarget(UINT32_MAX - value / 2);
+            startCycle(UINT32_MAX - value / 2);
             enum TargetLED next = readTargetStatus()->activeLED;
             assert(next >= targetLED_1 && next <= targetLED_3 && next != first);
             assert(readTargetStatus()->distance == distances[next]);
@@ -103,7 +138,7 @@ int main(void)
     for(uint32_t i = 0; i < 100; i++)
     {
         enum TargetLED previous = readTargetStatus()->activeLED;
-        selectNextTarget(0);
+        startCycle(0);
         assert(readTargetStatus()->activeLED != previous);
     }
     puts("PASS: any first target, both alternatives from every LED, no consecutive repeats and correct target distance.");

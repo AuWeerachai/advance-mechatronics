@@ -1,5 +1,5 @@
-#include "framework.h"
-#include "services.h"
+#include "game_framework.h"
+#include "game_services.h"
 #include "stm32f446xx_timer_mort.h"
 
 static struct Event eventQueue[EVENT_QUEUE_SIZE];
@@ -21,7 +21,7 @@ void initFramework(void)
     queueOverflow = 0;
 }
 
-uint32_t postEvent(enum EventType type, uint32_t value)
+uint32_t queEvent(enum EventType type, uint32_t value)
 {
     // All producers run in the main loop; no interrupt modifies this queue.
     if(eventCount == EVENT_QUEUE_SIZE)
@@ -42,7 +42,7 @@ uint32_t postEvent(enum EventType type, uint32_t value)
     return 1;
 }
 
-void serviceEventQueue(void)
+void sendEvent(void)
 {
     struct Event event;
 
@@ -54,7 +54,7 @@ void serviceEventQueue(void)
         event.type = QUEUE_OVERFLOW;
         event.value = 0;
         event.time = readTimer2();
-        runService(event);
+        executeService(event);
         return;
     }
     if(eventCount == 0)
@@ -71,5 +71,5 @@ void serviceEventQueue(void)
     eventCount = eventCount - 1;
 
     // Handle one event and return so inputs are checked again.
-    runService(event);
+    executeService(event);
 }

@@ -1,22 +1,30 @@
+#include "config_sensor.h"
 #include "sensors.h"
-#include "calibration.h"
+#include "game_framework.h"
+#include "stm32f446xx_interruptcontroller_mort.h"
+#include "stm32f446xx_timer_mort.h"
 #include "stm32f446xx_gpio_mort.h"
 #include "stm32f446xx_adc_mort.h"
 #include "stm32f446xx_dma_controller_mort.h"
 
 static volatile uint16_t sensorReadings[3];  // DMA updates ball, hand, then lever repeatedly.
+static uint32_t previousTachCount;
+static uint32_t previousTachTime;
+
+static void initFanTachometer(void);
 
 void initSensors(void)
 {
     // Configure the inputs and DMA destination before starting ADC conversion.
     initGpioA3AsAnalog();
     initGpioC0AsAnalog();
-    initGpioC3AsAnalog();
+    initGpioF7AsAnalog();
+    initGpioF14AsInput();
     initGpioF15AsInput();
-    initGpioE13AsInput();
     initDMA2Stream0(sensorReadings, 3); //equivalent to initDMA2Stream0(&sensorReadings[0], 3);
-    initADC1();
-    startADC1();
+    initADC3();
+    startADC3();
+    initFanTachometer();
 }
 
 uint32_t readBallSensor(void)
@@ -31,7 +39,7 @@ uint32_t readHandSensor(void)
 
 uint32_t readLeverSensor(void)
 {
-    return (uint32_t)sensorReadings[2];  // A2 / PC3: raw lever position, 0-4095.
+    return (uint32_t)sensorReadings[2];  // CN11 pin 11 / PF7: raw lever position, 0-4095.
 }
 
 
@@ -85,14 +93,14 @@ uint32_t calculateSharpDistanceCm(uint32_t reading)
 }
 
 
-uint32_t readClockStartSensor(void)
+uint32_t readClockStart(void)
 {
-    return readGpioF15();  // D2 / PF15: raw input level, 0 = LOW, 1 = HIGH.
+    return readGpioF14();  // CN12 pin 50 / PF14: HOME, 0 = LOW, 1 = HIGH.
 }
 
-uint32_t readClockEndSensor(void)
+uint32_t readClockEnd(void)
 {
-    return readGpioE13();  // D3 / PE13: raw input level, 0 = LOW, 1 = HIGH.
+    return readGpioF15();  // CN12 pin 60 / PF15: END, 0 = LOW, 1 = HIGH.
 }
 
 uint32_t readStartButton(void)
@@ -101,4 +109,49 @@ uint32_t readStartButton(void)
     // Planned connection: switch to GND, GPIO with a 3.3 V pull-up (pressed = LOW).
     // TODO: initialize/read the assigned GPIO after the hardware team confirms its pin.
     return 0; // Pin unassigned: report released, so it cannot accidentally start a game.
+}
+
+// Fan tachometer: interrupt pulse count converted to RPM.
+static void initFanTachometer(void)
+{
+    previousTachCount = 0;
+    previousTachTime = readTimer2();
+    if(FAN_TACH_CONNECTED != 0)
+    {
+        initGpioD12AsFanTachInput();
+        initFanTachInterrupt();
+        previousTachCount = readFanTachPulses();
+    }
+}
+
+void checkFanRPMEvent(void)
+{
+    uint32_t now;
+    uint32_t elapsed;
+    uint32_t count;
+    uint32_t pulses;
+    uint32_t rpm;
+
+    if(FAN_TACH_CONNECTED == 0)
+    {
+        return;
+    }
+    now = readTimer2();
+    elapsed = now - previousTachTime;
+    if(elapsed < FAN_TACH_INTERVAL_US)
+    {
+        return;
+    }
+
+    count = readFanTachPulses();
+    pulses = (count - previousTachCount) & (uint32_t)0xFFFF; // The interrupt pulse count wraps after 65535.
+    // RPM = pulses / pulses-per-revolution / elapsed seconds * 60.
+    // Use whole milliseconds: even 65535 pulses * 60000 fits in uint32_t.
+    // This uses the MCU's 32-bit division, without a 64-bit division library.
+    rpm = pulses * 60000U / (elapsed / 1000U) / FAN_TACH_PULSES_PER_REVOLUTION;
+    if(queEvent(FAN_RPM_READY, rpm) != 0)
+    {
+        previousTachCount = count;
+        previousTachTime = now;
+    }
 }

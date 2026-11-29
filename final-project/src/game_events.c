@@ -1,11 +1,11 @@
-#include "events.h"
-#include "framework.h"
+#include "config_output.h"
+#include "config_sensor.h"
+#include "game_events.h"
+#include "game_framework.h"
 #include "game_config.h"
-#include "calibration.h"
 #include "sensors.h"
 #include "serial.h"
-#include "tachometer.h"
-#include "state_machine.h"
+#include "game_stateMachine.h"
 #include "stm32f446xx_timer_mort.h"
 
 enum LeverRegion
@@ -21,8 +21,8 @@ static uint32_t previousHandDistance;
 static uint32_t buttonCandidate;
 static uint32_t buttonCandidateTime;
 static uint32_t buttonArmed;
-static uint32_t previousClockStart;
-static uint32_t previousClockEnd;
+static uint32_t previousMotorHome;
+static uint32_t previousMotorEnd;
 static uint32_t previousSensorTime;
 static uint32_t previousStatusTime;
 static uint32_t gameTimerRunning;
@@ -32,25 +32,25 @@ static uint32_t roundTimerStart;
 static uint32_t roundTimerDuration;
 static enum EventType roundTimeoutEvent;
 
-void resetStartButtonEvents(void)
+void resetStartButton(void)
 {
     buttonCandidate = 2; // Neither pressed nor released: wait for a fresh input.
     buttonCandidateTime = readTimer2();
     buttonArmed = 0; // Require a stable release before accepting a press.
 }
 
-void resetLeverEventChecker(void)
+void resetLeverChecker(void)
 {
-    // Send the present end position once when a new round starts.
+    // Report the present lever position again when pump tracking resets.
     previousLeverRegion = LEVER_UNKNOWN;
 }
 
-void refreshSensorEvents(void)
+void refreshSensors(void)
 {
-    // Resend clock levels after clearing the queue.
-    previousClockStart = 2;
-    previousClockEnd = 2;
-    resetLeverEventChecker();
+    // Resend motor sensor levels after clearing the queue.
+    previousMotorHome = 2;
+    previousMotorEnd = 2;
+    resetLeverChecker();
 }
 
 void initEvents(void)
@@ -59,14 +59,14 @@ void initEvents(void)
 
     now = readTimer2();
     previousHandDistance = 0;
-    resetStartButtonEvents();
-    previousClockStart = 2; // Neither 0 nor 1: report initial sensor levels once.
-    previousClockEnd = 2;
+    resetStartButton();
+    previousMotorHome = 2; // Neither 0 nor 1: report initial sensor levels once.
+    previousMotorEnd = 2;
     previousSensorTime = now;
     previousStatusTime = now;
     gameTimerRunning = 0;
     roundTimerRunning = 0;
-    resetLeverEventChecker();
+    resetLeverChecker();
 }
 
 void startGameTimers(void)
@@ -89,7 +89,7 @@ void startRoundTimer(enum EventType event, uint32_t startTime, uint32_t duration
     roundTimerRunning = 1;
 }
 
-static void checkTimerEvents(uint32_t now)
+static void checkTimers(uint32_t now)
 {
     uint32_t seconds;
     uint32_t ballDistance;
@@ -103,7 +103,7 @@ static void checkTimerEvents(uint32_t now)
             // A delayed check cannot establish the ball's position at the deadline.
             ballDistance = 0;
         }
-        if(postEvent(roundTimeoutEvent, ballDistance) != 0)
+        if(queEvent(roundTimeoutEvent, ballDistance) != 0)
         {
             roundTimerRunning = 0;
         }
@@ -111,7 +111,7 @@ static void checkTimerEvents(uint32_t now)
     if(gameTimerRunning != 0)
     {
         seconds = (now - previousAirTime) / 1000000;
-        if(seconds != 0 && postEvent(AIR_DECAY_TIMEOUT, seconds) != 0)
+        if(seconds != 0 && queEvent(AIR_DECAY_TIMEOUT, seconds) != 0)
         {
             previousAirTime = previousAirTime + seconds * 1000000;
         }
@@ -119,31 +119,31 @@ static void checkTimerEvents(uint32_t now)
 
     if(now - previousStatusTime >= STATUS_PRINT_INTERVAL_US)
     {
-        if(postEvent(STATUS_TIMEOUT, 0) != 0)
+        if(queEvent(STATUS_TIMEOUT, 0) != 0)
         {
             previousStatusTime = now;
         }
     }
 }
 
-static void checkClockEvents(void)
+static void checkMotorSensor(void)
 {
-    uint32_t start;
+    uint32_t home;
     uint32_t end;
 
-    start = readClockStartSensor() == CLOCK_SENSOR_BLOCKED;
-    end = readClockEndSensor() == CLOCK_SENSOR_BLOCKED;
-    if(start != previousClockStart && postEvent(CLOCK_START_CHANGED, start) != 0)
+    home = readClockStart() == MOTOR_SENSOR_BLOCKED;
+    end = readClockEnd() == MOTOR_SENSOR_BLOCKED;
+    if(home != previousMotorHome && queEvent(MOTOR_HOME_CHANGED, home) != 0)
     {
-        previousClockStart = start;
+        previousMotorHome = home;
     }
-    if(end != previousClockEnd && postEvent(CLOCK_END_CHANGED, end) != 0)
+    if(end != previousMotorEnd && queEvent(MOTOR_END_CHANGED, end) != 0)
     {
-        previousClockEnd = end;
+        previousMotorEnd = end;
     }
 }
 
-static void checkStartButtonEvents(uint32_t now)
+static void checkStartButton(uint32_t now)
 {
     uint32_t pressed;
 
@@ -165,14 +165,14 @@ static void checkStartButtonEvents(uint32_t now)
     }
     else if(buttonArmed != 0)
     {
-        if(postEvent(START_BUTTON_PRESSED, 0) != 0)
+        if(queEvent(START_BUTTON_PRESSED, 0) != 0)
         {
             buttonArmed = 0; // Holding the button cannot post a second press.
         }
     }
 }
 
-static void checkHandEvents(void)
+static void checkHand(void)
 {
     uint32_t distance;
     enum EventType event;
@@ -191,19 +191,19 @@ static void checkHandEvents(void)
     {
         event = HAND_PRESENT;
     }
-    if(postEvent(event, distance) != 0)
+    if(queEvent(event, distance) != 0)
     {
         previousHandDistance = distance;
     }
 }
 
-static void checkBallEvents(void)
+static void checkBall(void)
 {
     // A new timed sample is an event even if the measured distance is unchanged.
-    postEvent(BALL_SAMPLE_READY, calculateSharpDistanceCm(readBallSensor()));
+    queEvent(BALL_SAMPLE_READY, calculateSharpDistanceCm(readBallSensor()));
 }
 
-static void checkLeverEvents(void)
+static void checkLever(void)
 {
     uint32_t reading;
     enum LeverRegion region;
@@ -225,14 +225,14 @@ static void checkLeverEvents(void)
 
     if(region == LEVER_MINIMUM)
     {
-        if(postEvent(LEVER_REACHED_MINIMUM, 0) == 0)
+        if(queEvent(LEVER_REACHED_MINIMUM, 0) == 0)
         {
             return;
         }
     }
     else if(region == LEVER_MAXIMUM)
     {
-        if(postEvent(LEVER_REACHED_MAXIMUM, 0) == 0)
+        if(queEvent(LEVER_REACHED_MAXIMUM, 0) == 0)
         {
             return;
         }
@@ -240,7 +240,7 @@ static void checkLeverEvents(void)
     previousLeverRegion = region;
 }
 
-static void checkSerialEvents(void)
+static void checkSerial(void)
 {
     char command;
 
@@ -253,20 +253,20 @@ static void checkSerialEvents(void)
         case 'h':
             if(readGameState() == WELCOME)
             {
-                postEvent(START_BUTTON_PRESSED, 0); // Simulate an accepted button press.
+                queEvent(START_BUTTON_PRESSED, 0); // Simulate an accepted button press.
             }
             break;
         case 'p':
-            postEvent(PUMP_COMPLETE, 0);
+            queEvent(PUMP_COMPLETE, 0);
             break;
         case 't':
-            postEvent(GAME_TIMEOUT, 0);
+            queEvent(GAME_TIMEOUT, 0);
             break;
         case 'x':
-            postEvent(STOP_REQUESTED, 0);
+            queEvent(STOP_REQUESTED, 0);
             break;
         case '?':
-            postEvent(HELP_REQUESTED, 0);
+            queEvent(HELP_REQUESTED, 0);
             break;
         default:
             break; // Ignore line endings and unrecognized characters.
@@ -278,19 +278,19 @@ void checkEvents(void)
     uint32_t now;
 
     now = readTimer2();
-    checkClockEvents();
+    checkMotorSensor();
     if(readGameState() == WELCOME)
     {
-        checkStartButtonEvents(now); // Do not read or debounce the button during play.
+        checkStartButton(now); // Do not read or debounce the button during play.
     }
     if(now - previousSensorTime >= SENSOR_CHECK_INTERVAL_US)
     {
         previousSensorTime = now;
-        checkHandEvents();
-        checkBallEvents();
-        checkLeverEvents();
+        checkHand();
+        checkBall();
+        checkLever();
     }
-    checkTimerEvents(now);
-    checkTachometerEvent();
-    checkSerialEvents();
+    checkTimers(now);
+    checkFanRPMEvent();
+    checkSerial();
 }

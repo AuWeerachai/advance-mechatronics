@@ -1,6 +1,6 @@
+#include "config_output.h"
 #include "stm32f446xx_timer_mort.h"
 #include "stm32f446xx_rcc_mort.h"
-#include "fan_config.h"
 
 // Timer 2: one count per microsecond.
 #define TIMER2_BASE_ADDRESS ((uint32_t)0x40000000)
@@ -25,6 +25,18 @@
 #define TIMER1_CCR1_REGISTER (TIMER1_BASE_ADDRESS + 0x34)
 #define TIMER1_BDTR_REGISTER (TIMER1_BASE_ADDRESS + 0x44)
 
+// Timer 10 channel 1: motor enable PWM on PF6.
+#define TIMER10_BASE_ADDRESS ((uint32_t)0x40014400)
+#define TIMER10_CR1_REGISTER (TIMER10_BASE_ADDRESS + 0x00)
+#define TIMER10_DIER_REGISTER (TIMER10_BASE_ADDRESS + 0x0C)
+#define TIMER10_SR_REGISTER (TIMER10_BASE_ADDRESS + 0x10)
+#define TIMER10_EGR_REGISTER (TIMER10_BASE_ADDRESS + 0x14)
+#define TIMER10_CCMR1_REGISTER (TIMER10_BASE_ADDRESS + 0x18)
+#define TIMER10_CCER_REGISTER (TIMER10_BASE_ADDRESS + 0x20)
+#define TIMER10_PSC_REGISTER (TIMER10_BASE_ADDRESS + 0x28)
+#define TIMER10_ARR_REGISTER (TIMER10_BASE_ADDRESS + 0x2C)
+#define TIMER10_CCR1_REGISTER (TIMER10_BASE_ADDRESS + 0x34)
+
 // Flags.
 #define TIMER_COUNTER_ENABLE ((uint32_t)1)   // 1 sets CR1 bit 0 (CEN), allowing the counter to run
 #define TIMER_UPDATE_GENERATE ((uint32_t)1)  // 1 sets EGR bit 0 (UG), loading the prescaler and buffered settings
@@ -33,6 +45,10 @@
 #define TIMER1_CCMR1_CH1_PRELOAD ((uint32_t)0x8)
 #define TIMER1_CCER_CH1_ENABLE ((uint32_t)0x1)
 #define TIMER1_BDTR_MAIN_OUTPUT_ENABLE ((uint32_t)0x8000)
+
+#define TIMER10_CCMR1_CH1_PWM1 ((uint32_t)0x60)
+#define TIMER10_CCMR1_CH1_PRELOAD ((uint32_t)0x08)
+#define TIMER10_CCER_CH1_ENABLE ((uint32_t)0x01)
 
 void initTimer2(void)
 {
@@ -124,4 +140,49 @@ void writeTimer1FanDuty(uint32_t duty)
     }
     reg_pointer = (volatile uint32_t *)TIMER1_CCR1_REGISTER;
     *reg_pointer = duty * FAN_PWM_PERIOD_COUNTS / FAN_DUTY_SCALE;  // Multiply first so integer division keeps partial duty values.
+}
+
+void initTimer10MotorPWM(void)
+{
+    volatile uint32_t * reg_pointer;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_TIM10, ENABLE);
+    reg_pointer = (volatile uint32_t *)TIMER10_CR1_REGISTER;
+    *reg_pointer = 0;
+    reg_pointer = (volatile uint32_t *)TIMER10_DIER_REGISTER;
+    *reg_pointer = 0;
+    reg_pointer = (volatile uint32_t *)TIMER10_CCER_REGISTER;
+    *reg_pointer = 0;
+    reg_pointer = (volatile uint32_t *)TIMER10_PSC_REGISTER;
+    *reg_pointer = MOTOR_TIMER_CLOCK_HZ / MOTOR_COUNTER_HZ - 1;
+    reg_pointer = (volatile uint32_t *)TIMER10_ARR_REGISTER;
+    *reg_pointer = MOTOR_PERIOD_COUNTS - 1; // 180 MHz / 6000 = 30 kHz; ARR = 5999.
+    reg_pointer = (volatile uint32_t *)TIMER10_CCR1_REGISTER;
+    *reg_pointer = 0;
+    reg_pointer = (volatile uint32_t *)TIMER10_CCMR1_REGISTER;
+    *reg_pointer = TIMER10_CCMR1_CH1_PWM1;
+    *reg_pointer = *reg_pointer | TIMER10_CCMR1_CH1_PRELOAD;
+    reg_pointer = (volatile uint32_t *)TIMER10_EGR_REGISTER;
+    *reg_pointer = TIMER_UPDATE_GENERATE;
+    reg_pointer = (volatile uint32_t *)TIMER10_SR_REGISTER;
+    *reg_pointer = 0;
+    reg_pointer = (volatile uint32_t *)TIMER10_CCER_REGISTER;
+    *reg_pointer = TIMER10_CCER_CH1_ENABLE;
+    reg_pointer = (volatile uint32_t *)TIMER10_CR1_REGISTER;
+    *reg_pointer = TIMER_COUNTER_ENABLE;
+}
+
+void writeTimer10MotorDuty(uint32_t duty)
+{
+    volatile uint32_t * reg_pointer;
+
+    if(duty > MOTOR_DUTY_SCALE)
+    {
+        duty = MOTOR_DUTY_SCALE;
+    }
+    reg_pointer = (volatile uint32_t *)TIMER10_CCR1_REGISTER;
+    *reg_pointer = duty * MOTOR_PERIOD_COUNTS / MOTOR_DUTY_SCALE;
+    // Apply the buffered duty now, including zero before a direction change.
+    reg_pointer = (volatile uint32_t *)TIMER10_EGR_REGISTER;
+    *reg_pointer = TIMER_UPDATE_GENERATE;
 }

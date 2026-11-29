@@ -1,13 +1,13 @@
-#include "services.h"
-#include "state_machine.h"
+#include "config_output.h"
+#include "config_sensor.h"
+#include "game_services.h"
+#include "game_stateMachine.h"
 #include "game_config.h"
 #include "motor.h"
-#include "motor_controller.h"
+#include "fan_control.h"
 #include "serial.h"
-#include "targets.h"
-#include "fan_config.h"
 #include "sensors.h"
-#include "stm32f446xx_timer_mort.h"
+#include "led.h"
 
 static struct GameStatus game;
 
@@ -24,59 +24,43 @@ void initServices(void)
     game.airLevel = 0;
     game.elapsedSeconds = 0;
     game.fanDuty = 0;
-    game.clockAtStart = 0;
-    game.clockAtEnd = 1; // Wait for the first clock sensor event before accepting start.
+    game.motorAtHome = 0;
+    game.motorAtEnd = 1; // Wait for the first motor sensor event before accepting start.
     game.queueErrors = 0;
     game.fanRPM = 0;
     game.result = NOT_STARTED;
+    writeFanDuty(0);
     writeMotorPower(0);
+    writeAirLEDs(0);
 }
 
-void startGameService(void)
+void startGame(void)
 {
     game.handDistance = calculateSharpDistanceCm(readHandSensor());
     game.pumpCount = 0;
     game.airLevel = AIR_AT_START;
+    writeAirLEDs(game.airLevel / AIR_PER_LED);
+    writeMotorPower(MOTOR_PLAY_POWER);
     game.elapsedSeconds = 0;
     game.result = IN_PROGRESS;
-    startTargetGame(readTimer2());
     game.ballDistance = calculateSharpDistanceCm(readBallSensor());
-    startRoundTimer(REPOSITION_TIMEOUT, readTargetStatus()->repositionStartTime, TARGET_REPOSITION_US);
-    startGameTimers();
-    refreshSensorEvents();
-    game.fanDuty = runMotorController(game.handDistance, game.airLevel);
+    refreshSensors();
+    game.fanDuty = updateFanFromHand(game.handDistance, game.airLevel);
 }
 
-void stopGameService(enum GameResult result)
+void stopGame(enum GameResult result)
 {
-    stopGameTimers();
-    refreshSensorEvents();
+    refreshSensors();
     game.pumpCount = 0;
     game.airLevel = 0;
     game.result = result;
-    turnTargetOff();
     game.fanDuty = 0;
+    writeFanDuty(0);
     writeMotorPower(0);
+    writeAirLEDs(0);
 }
 
-void targetSetupRequiredService(void)
-{
-    game.result = TARGET_SETUP_REQUIRED;
-}
-
-void nextTargetService(void)
-{
-    selectNextTarget(readTimer2());
-    startRoundTimer(REPOSITION_TIMEOUT, readTargetStatus()->repositionStartTime, TARGET_REPOSITION_US);
-}
-
-void beginHoldingService(uint32_t sampleTime)
-{
-    startTargetHolding(sampleTime);
-    startRoundTimer(HOLDING_TIMEOUT, readTargetStatus()->holdingStartTime, TARGET_HOLD_US);
-}
-
-void pumpService(void)
+void addAir(void)
 {
     game.pumpCount = game.pumpCount + 1;
     if(game.pumpCount >= PUMPS_PER_AIR_LED)
@@ -87,17 +71,18 @@ void pumpService(void)
         {
             game.airLevel = AIR_MAXIMUM;
         }
-        game.fanDuty = runMotorController(game.handDistance, game.airLevel);
+        writeAirLEDs(game.airLevel / AIR_PER_LED);
+        game.fanDuty = updateFanFromHand(game.handDistance, game.airLevel);
     }
 }
 
-void handService(uint32_t handDistance)
+void updateFan(uint32_t handDistance)
 {
     game.handDistance = handDistance;
-    game.fanDuty = runMotorController(game.handDistance, game.airLevel);
+    game.fanDuty = updateFanFromHand(game.handDistance, game.airLevel);
 }
 
-void airDecayService(uint32_t seconds)
+void decayAir(uint32_t seconds)
 {
     uint32_t airUsed;
 
@@ -111,10 +96,11 @@ void airDecayService(uint32_t seconds)
     {
         game.airLevel = game.airLevel - airUsed;
     }
-    game.fanDuty = runMotorController(game.handDistance, game.airLevel);
+    writeAirLEDs(game.airLevel / AIR_PER_LED);
+    game.fanDuty = updateFanFromHand(game.handDistance, game.airLevel);
 }
 
-void printGameCommands(void)
+void printGameInstruction(void)
 {
     if(beginSerialMessage() == 0)
     {
@@ -128,13 +114,9 @@ void printGameCommands(void)
     writeSerialText("% air. Rounds: ");
     writeSerialNumber(TARGET_ROUND_COUNT);
     writeSerialText(". Release and press START for a new game.\r\n");
-    if(targetSettingsReady() == 0)
-    {
-        writeSerialText("Set all 3 target distances in game_config.h before playing.\r\n");
-    }
 }
 
-static void printResult(void)
+static void printGameResult(void)
 {
     switch(game.result)
     {
@@ -148,13 +130,10 @@ static void printResult(void)
             writeSerialText("FAILED: hold");
             break;
         case FAILED_TIME:
-            writeSerialText("FAILED: clock/timeout");
+            writeSerialText("FAILED: motor end/timeout");
             break;
         case STOPPED:
             writeSerialText("STOPPED");
-            break;
-        case TARGET_SETUP_REQUIRED:
-            writeSerialText("SET TARGET DISTANCES");
             break;
         case EVENT_QUEUE_ERROR:
             writeSerialText("QUEUE ERROR");
@@ -180,7 +159,7 @@ void printGameStatus(void)
         writeSerialNumber(target->roundNumber);
         writeSerialText("/");
         writeSerialNumber(TARGET_ROUND_COUNT);
-        if(readRoundState() == REPOSITIONING)
+        if(readCycleState() == REPOSITIONING)
         {
             writeSerialText(" REPOSITION");
         }
@@ -202,7 +181,7 @@ void printGameStatus(void)
     }
     else
     {
-        printResult();
+        printGameResult();
     }
     writeSerialText(" | Hand: ");
     if(game.handDistance == 0)
@@ -238,7 +217,7 @@ void printGameStatus(void)
     writeSerialText("\r\n");
 }
 
-void runService(struct Event event)
+void executeService(struct Event event)
 {
     switch(event.type)
     {
@@ -258,19 +237,19 @@ void runService(struct Event event)
         case REPOSITION_TIMEOUT:
         case HOLDING_TIMEOUT:
             game.ballDistance = event.value;
-            runRoundStateMachine(event);
+            runCycleStateMachine(event);
             break;
 
         case FAN_RPM_READY:
             game.fanRPM = event.value;
             break;
 
-        case CLOCK_START_CHANGED:
-            game.clockAtStart = event.value;
+        case MOTOR_HOME_CHANGED:
+            game.motorAtHome = event.value;
             break;
 
-        case CLOCK_END_CHANGED:
-            game.clockAtEnd = event.value;
+        case MOTOR_END_CHANGED:
+            game.motorAtEnd = event.value;
             runGameStateMachine(event);
             break;
 
@@ -289,7 +268,7 @@ void runService(struct Event event)
             break;
 
         case HELP_REQUESTED:
-            printGameCommands();
+            printGameInstruction();
             break;
 
         case QUEUE_OVERFLOW:

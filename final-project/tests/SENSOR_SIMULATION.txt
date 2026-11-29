@@ -37,7 +37,7 @@ Confirmed behavior
    those values caused 20 fan-command changes in 200 ms, between 100% and 0%.
 7. Lever: a low -> one full-scale spike -> low sequence counted as a complete
    stroke. There is no time qualification of the lever thresholds.
-8. Clock END: one observed HIGH ended the game. The clock sensors have no
+8. Motor END: one observed HIGH ended the game. The motor sensors have no
    glitch rejection. The existing start-button debounce is separate.
 9. A constant valid ball reading passed the hold check. Unchanged data cannot
    distinguish a stationary ball from a stuck sensor/DMA buffer. The current
@@ -50,7 +50,7 @@ Timing bug found and fixed
 --------------------------
 Before: pausing event checks across the reposition deadline, then supplying a
 valid ball reading 80 ms late, started HOLDING. This could accept a late arrival.
-After: events.c rejects a reposition check delayed by more than
+After: game_events.c rejects a reposition check delayed by more than
 BALL_SAMPLE_MAX_GAP_US (currently 20 ms). It reports an invalid position and
 fails the reposition phase. Tests cover the exact 20 ms boundary, one
 microsecond beyond it, 80 ms lateness, and Timer 2 wraparound.

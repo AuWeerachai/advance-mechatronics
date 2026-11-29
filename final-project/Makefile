@@ -16,16 +16,15 @@ LDFLAGS = -T linker.ld -nostdlib
 
 # Explicitly list all your C source files, including their subfolder paths
 C_SOURCES = src/main.c \
-			src/events.c \
-			src/framework.c \
-			src/services.c \
-			src/state_machine.c \
+			src/game_events.c \
+			src/game_framework.c \
+			src/game_services.c \
+			src/game_stateMachine.c \
 			src/serial.c \
-			src/targets.c \
-			src/tachometer.c \
 			src/sensors.c \
 			src/motor.c \
-			src/motor_controller.c \
+			src/led.c \
+			src/fan_control.c \
 			hardware/stm32f446xx_system_mort.c \
 			hardware-edited/stm32f446xx_gpio_mort.c \
 			hardware/stm32f446xx_rcc_mort.c \

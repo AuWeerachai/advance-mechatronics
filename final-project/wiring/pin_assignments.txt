@@ -1,0 +1,86 @@
+Final-project pin assignments: NUCLEO-F446ZE
+
+Source: pin_assignment.jpeg, copied without changes from the WhatsApp image
+2026-11-28 at 13.31.28. Connector positions checked against ST UM1974 Table 21.
+
+Air-status LEDs (HIGH = ON confirmed by user; common ground as drawn)
+LED       MCU pin       Connector
+LED1      PD3           CN11 pin 40
+LED2      PG2           CN11 pin 42
+LED3      PG3           CN11 pin 44
+LED4      PE2           CN11 pin 46
+LED5      PE4           CN11 pin 48
+LED6      PE3           CN11 pin 47
+LED7      PD7           CN11 pin 45
+LED8      PD6           CN11 pin 43
+LED9      PD5           CN11 pin 41
+LED10     PD4           CN11 pin 39
+LED GND                 CN11 pin 49
+
+The array in src/led.c follows this exact order. writeAirLEDs(3), for example,
+sets PD3, PG2 and PG3 HIGH and the other 7 air LED outputs LOW.
+
+Motor connections
+Function              MCU pin       Connector       Implementation
+Motor 1A              PC12          CN11 pin 3       Digital output
+Motor 2A              PD2           CN11 pin 4       Digital output
+Motor enable/PWM      PF6           CN11 pin 9       AF3, Timer 10 channel 1
+Motor HOME sensor     PF14          CN12 pin 50      Input, pull-up
+Motor END sensor      PF15          CN12 pin 60      Input, pull-up
+Encoder A             PC10          CN11 pin 1       Reserved; not used by game
+Encoder B             PC11          CN11 pin 2       Reserved; not used by game
+
+The image's HOME?/END? labels are applied as PF14 HOME, PF15 END. Confirm which
+physical sensor is attached at bench setup. Blocked light is currently HIGH.
+Motor PWM starts at zero. Positive power sets 1A HIGH and 2A LOW; negative power
+reverses them. Mechanical direction depends on motor wiring.
+The user confirmed the same motor as Lab 5, supplied from 12 V. Lab 5's code
+and wiring use an L293B with a separate 5 V logic supply, two direction inputs
+and PWM on enable. The motor code uses the same input pattern on the new pins.
+With that driver circuit, 3.3 V control meets its 2.3 V minimum HIGH threshold.
+Motor PWM now matches Lab 5's 30 kHz. Timer 10 uses PSC = 0 and ARR = 5999:
+180,000,000 / (0 + 1) / (5999 + 1) = 30,000 Hz.
+Suitable play power/direction still need testing; return-to-HOME is unfinished.
+MOTOR_PLAY_POWER in src/config_output.h remains 0 until that setup is done.
+Enable LOW removes drive (coasting), rather than actively braking the arm.
+
+Hardware test decisions: retain blocked = HIGH for the motor sensors and check
+it at the bench. Fan/tach response and the ball SHARP calibration will be checked
+later with the assembled hardware. Fan tach remains disabled until connected.
+
+Pumping lever
+Potentiometer signal  PF7           CN11 pin 11      ADC3 channel 5
+3.3 V supply                        CN11 pin 16
+Ground                              CN11 pin 8
+
+PF7 replaces the old A2/PC3 lever connection. All 3 analog readings now use
+ADC3, with DMA2 Stream0 channel 2, in this order:
+1. PA3 / A0: ball SHARP, ADC3 channel 3
+2. PC0 / A1: hand SHARP, ADC3 channel 10
+3. PF7: pumping lever, ADC3 channel 5
+The existing lever thresholds and SHARP calibration are retained.
+
+Existing connections retained
+Fan PWM               PE9 / D6      Timer 1 channel 1, AF1, 25 kHz
+Fan tachometer        PD12          Proposed pin; FAN_TACH_CONNECTED remains 0
+Serial TX/RX          PD8/PD9        USART3
+
+Five pending signal assignments
+- targetLED_1
+- targetLED_2
+- targetLED_3
+- External start button
+- Speaker signal to its amplifier
+
+The 3 measured target distances are also still required in src/game_config.h.
+They are physical measurements, not pin assignments.
+
+ST references
+UM1974, Table 21: connector pin names for NUCLEO-F446ZE
+https://www.st.com/resource/en/user_manual/dm00244518-stm32-nucleo-144-boards-mb1137-stmicroelectronics.pdf
+STM32F446xC/E datasheet: PF7 ADC3_IN5, PF6 TIM10_CH1/AF3, PA3/PC0 ADC123 inputs
+https://www.st.com/resource/en/datasheet/stm32f446vc.pdf
+RM0390: ADC3 register map, DMA2 request mapping, Timer 10 register map
+https://www.stmicroelectronics.com/resource/en/reference_manual/dm00135183.pdf
+L293B: logic thresholds and bidirectional control truth table, pp. 4 and 6
+https://www.st.com/resource/en/datasheet/l293b.pdf

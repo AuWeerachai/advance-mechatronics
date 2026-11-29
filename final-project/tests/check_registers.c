@@ -10,7 +10,8 @@
 #include "stm32f446xx_timer_mort.h"
 #include "sensors.h"
 #include "motor.h"
-#include "motor_controller.h"
+#include "fan_control.h"
+#include "led.h"
 
 #define REG(a) (*(volatile uint32_t *)(uintptr_t)(a))
 static uint32_t ahbClock, apbClock, apb1Clock;
@@ -56,27 +57,28 @@ int main(void)
         uint32_t value = seed * 1664525u + 1013904223u;
         REG(0x40020000)=value;REG(0x4002000C)=value;
         REG(0x40020800)=value;REG(0x4002080C)=value;
-        initGpioA3AsAnalog();initGpioC0AsAnalog();initGpioC3AsAnalog();
+        REG(0x40021400)=value;REG(0x4002140C)=value;
+        initGpioA3AsAnalog();initGpioC0AsAnalog();initGpioF7AsAnalog();
         assert(REG(0x40020000)==(value|0xC0));assert(REG(0x4002000C)==(value&~0xC0u));
-        assert(REG(0x40020800)==(value|0xC3));assert(REG(0x4002080C)==(value&~0xC3u));
+        assert(REG(0x40020800)==(value|0x03));assert(REG(0x4002080C)==(value&~0x03u));
+        assert(REG(0x40021400)==(value|0xC000));assert(REG(0x4002140C)==(value&~0xC000u));
         REG(0x40021000)=value;REG(0x4002100C)=value;
         REG(0x40021400)=value;REG(0x4002140C)=value;
-        initGpioF15AsInput();initGpioE13AsInput();
-        assert(REG(0x40021400)==(value&~0xC0000000u));
-        assert(REG(0x4002140C)==((value&~0xC0000000u)|0x40000000u));
-        assert(REG(0x40021000)==(value&~0x0C000000u));
-        assert(REG(0x4002100C)==((value&~0x0C000000u)|0x04000000u));
-        // Unrelated high input bits must not be mistaken for a sensor's bit.
-        REG(0x40021410)=value&~0x8000u;REG(0x40021010)=value&~0x2000u;
-        assert(readGpioF15()==0 && readGpioE13()==0);
-        REG(0x40021410)=value|0x8000u;
-        assert(readGpioF15()==1 && readGpioE13()==0);
-        REG(0x40021410)=value&~0x8000u;REG(0x40021010)=value|0x2000u;
-        assert(readGpioF15()==0 && readGpioE13()==1);
-        REG(0x40021410)=value|0x8000u;
-        assert(readGpioF15()==1 && readGpioE13()==1);
+        initGpioF14AsInput();initGpioF15AsInput();
+        assert(REG(0x40021400)==(value&~0xF0000000u));
+        assert(REG(0x4002140C)==((value&~0xF0000000u)|0x50000000u));
+        assert(REG(0x40021000)==value && REG(0x4002100C)==value); // Old PE13 input is untouched.
+        // HOME and END are separate bits in GPIOF's input register.
+        REG(0x40021410)=value&~0xC000u;
+        assert(readGpioF14()==0 && readGpioF15()==0);
+        REG(0x40021410)=(value&~0xC000u)|0x4000u;
+        assert(readGpioF14()==1 && readGpioF15()==0);
+        REG(0x40021410)=(value&~0xC000u)|0x8000u;
+        assert(readGpioF14()==0 && readGpioF15()==1);
+        REG(0x40021410)=value|0xC000u;
+        assert(readGpioF14()==1 && readGpioF15()==1);
 
-        // Configure only PE9; preserve every other pin, including the END sensor on PE13.
+        // Configure only PE9; preserve every other pin, including the air LEDs on PE2-PE4.
         REG(0x40021000)=value;REG(0x40021004)=value;
         REG(0x4002100C)=value;REG(0x40021024)=value;
         initGpioE9AsFanOutput();
@@ -86,14 +88,14 @@ int main(void)
         assert(REG(0x40021024)==((value&~0xF0u)|0x10u));
     }
     initDMA2Stream0(readings,3);
-    assert(REG(0x40026410)==0x2D01);assert(REG(0x40026414)==3);
-    assert(REG(0x40026418)==0x4001204C);assert(REG(0x4002641C)==(uint32_t)(uintptr_t)readings);
-    initADC1();
-    assert(REG(0x40012004)==0x100);assert(REG(0x40012008)==0x703);
-    assert(REG(0x4001202C)==0x200000);assert(REG(0x40012034)==0x3543);
-    assert(REG(0x40012010)==0xE00 && REG(0x4001200C)==0xE07);
-    startADC1();assert(REG(0x40012008)==0x40000703);
-    assert(ahbClock&RCC_AHB1Periph_DMA2);assert(apbClock&RCC_APB2Periph_ADC1);
+    assert(REG(0x40026410)==0x04002D01);assert(REG(0x40026414)==3);
+    assert(REG(0x40026418)==0x4001224C);assert(REG(0x4002641C)==(uint32_t)(uintptr_t)readings);
+    initADC3();
+    assert(REG(0x40012204)==0x100);assert(REG(0x40012208)==0x703);
+    assert(REG(0x4001222C)==0x200000);assert(REG(0x40012234)==0x1543);
+    assert(REG(0x40012210)==0x38E00 && REG(0x4001220C)==0x07);
+    startADC3();assert(REG(0x40012208)==0x40000703);
+    assert(ahbClock&RCC_AHB1Periph_DMA2);assert(apbClock&RCC_APB2Periph_ADC3);
     initTimer2();
     assert(REG(0x40000028)==89 && REG(0x4000002C)==0xFFFFFFFF);
     assert(REG(0x40000014)==1 && REG(0x40000010)==0 && REG(0x40000000)==1);
@@ -103,9 +105,9 @@ int main(void)
     volatile uint16_t * samples = (volatile uint16_t *)(uintptr_t)REG(0x4002641C);
     samples[0]=1234;samples[1]=2345;samples[2]=170;
     assert(readBallSensor()==1234 && readHandSensor()==2345 && readLeverSensor()==170);
-    assert(REG(0x40026414)==3 && REG(0x40026418)==0x4001204C);
-    assert(REG(0x40012008)==0x40000703);
-    puts("PASS: sensor GPIO preservation, clock input levels, ADC/DMA channel order and sample access, Timer 2 setup.");
+    assert(REG(0x40026414)==3 && REG(0x40026418)==0x4001224C);
+    assert(REG(0x40012208)==0x40000703);
+    puts("PASS: sensor GPIO preservation, motor sensor levels, ADC/DMA channel order and sample access, Timer 2 setup.");
 
     // Exercise the actual DMA buffer -> calibration -> controller -> fan PWM path.
     // PB0 and PD14/PD15 must remain untouched: the fan has no direction outputs.
@@ -115,7 +117,7 @@ int main(void)
     {
         REG(unusedGpio[i])=0x5A5A1234;
     }
-    initMotor();
+    initFan();
     assert(REG(0x40010034)==0); // Startup command is 0% duty.
     assert(REG(0x40010028)==0 && REG(0x4001002C)==7199); // 180 MHz / 7200 = 25 kHz.
     assert(REG(0x40010018)==0x68 && REG(0x40010020)==1); // PWM1, preload, CH1 enabled.
@@ -133,14 +135,14 @@ int main(void)
     for(uint32_t i=0;i<sizeof(adc)/sizeof(adc[0]);i++)
     {
         samples[1]=adc[i];
-        assert(runMotorController(calculateSharpDistanceCm(readHandSensor()), 100)==duty[i]);
+        assert(updateFanFromHand(calculateSharpDistanceCm(readHandSensor()), 100)==duty[i]);
         assert(REG(0x40010034)==duty[i]*7200/1000);
     }
     uint32_t previousDuty=1000;
     for(uint32_t raw=0;raw<=4095;raw++)
     {
         samples[0]=4095-raw;samples[1]=raw;samples[2]=(raw*7)%4096;
-        uint32_t command=runMotorController(calculateSharpDistanceCm(readHandSensor()), 100);
+        uint32_t command=updateFanFromHand(calculateSharpDistanceCm(readHandSensor()), 100);
         assert(command<=1000 && REG(0x40010034)==command*7200/1000);
         if(raw<1130 || raw>3200)
         {
@@ -155,19 +157,19 @@ int main(void)
 
     for(uint32_t air = 0; air <= 100; air++)
     {
-        assert(runMotorController(70, air) == air * 10);
+        assert(updateFanFromHand(70, air) == air * 10);
         assert(REG(0x40010034) == air * 7200 / 100);
     }
-    assert(runMotorController(45, 30) == 300);
-    assert(runMotorController(45, 100) == 500);
-    assert(runMotorController(70, UINT32_MAX) == 1000);
-    assert(runMotorController(0, 100) == 0);
+    assert(updateFanFromHand(45, 30) == 300);
+    assert(updateFanFromHand(45, 100) == 500);
+    assert(updateFanFromHand(70, UINT32_MAX) == 1000);
+    assert(updateFanFromHand(0, 100) == 0);
 
-    writeMotorPower(500);assert(REG(0x40010034)==3600);
-    writeMotorPower(1000);assert(REG(0x40010034)==7200);
-    writeMotorPower(1001);assert(REG(0x40010034)==7200);
-    writeMotorPower(UINT32_MAX);assert(REG(0x40010034)==7200);
-    writeMotorPower(0);assert(REG(0x40010034)==0);
+    writeFanDuty(500);assert(REG(0x40010034)==3600);
+    writeFanDuty(1000);assert(REG(0x40010034)==7200);
+    writeFanDuty(1001);assert(REG(0x40010034)==7200);
+    writeFanDuty(UINT32_MAX);assert(REG(0x40010034)==7200);
+    writeFanDuty(0);assert(REG(0x40010034)==0);
     for(uint32_t i=0;i<sizeof(unusedGpio)/sizeof(unusedGpio[0]);i++)
     {
         assert(REG(unusedGpio[i])==0x5A5A1234);
@@ -182,4 +184,78 @@ int main(void)
     assert((apb1Clock & RCC_APB1Periph_TIM4) == 0);
     assert(readTimer2()==123456 && REG(0x4001002C)==7199);
     puts("PASS: PD12 digital input preserves other pins and leaves fan PWM and timebase unchanged.");
+
+    // Air LED numbering follows the image, not increasing port/pin number.
+    const uint32_t ports[] = {0x40020C00, 0x40021000, 0x40021800};
+    const uint32_t outputMasks[] = {0xF8, 0x1C, 0x0C};
+    const uint32_t modeMasks[] = {0xFFC0, 0x3F0, 0xF0};
+    const uint32_t modeOutput[] = {0x5540, 0x150, 0x50};
+    const uint32_t ledPort[] = {0, 2, 2, 1, 1, 1, 0, 0, 0, 0};
+    const uint32_t ledMask[] = {0x08, 0x04, 0x08, 0x04, 0x10, 0x08, 0x80, 0x40, 0x20, 0x10};
+    uint32_t preserved = 0xA5A5A5A5;
+    for(uint32_t port = 0; port < 3; port++)
+    {
+        REG(ports[port]) = preserved;
+        REG(ports[port]+4) = preserved;
+        REG(ports[port]+12) = preserved;
+        REG(ports[port]+20) = preserved;
+    }
+    initAirLEDs();
+    for(uint32_t port = 0; port < 3; port++)
+    {
+        assert(REG(ports[port]) == ((preserved & ~modeMasks[port]) | modeOutput[port]));
+        assert(REG(ports[port]+4) == (preserved & ~outputMasks[port]));
+        assert(REG(ports[port]+12) == (preserved & ~modeMasks[port]));
+        assert(REG(ports[port]+20) == (preserved & ~outputMasks[port]));
+    }
+    for(uint32_t count = 0; count <= 11; count++)
+    {
+        uint32_t expected[3] = {0};
+        writeAirLEDs(count);
+        for(uint32_t led = 0; led < 10; led++)
+            if(led < count) expected[ledPort[led]] |= ledMask[led];
+        for(uint32_t port = 0; port < 3; port++)
+            assert(REG(ports[port]+20) == ((preserved & ~outputMasks[port]) | expected[port]));
+    }
+    writeAirLEDs(3);
+    assert((REG(ports[0]+20)&0xF8)==0x08 && (REG(ports[1]+20)&0x1C)==0 && (REG(ports[2]+20)&0x0C)==0x0C);
+    writeAirLEDs(0);
+    puts("PASS: all 10 air LED assignments, ordered absolute updates, startup OFF and unrelated GPIO preservation.");
+
+    // Motor setup must preserve both sensors, PF7 analog, fan PWM and air LEDs.
+    const uint32_t seed = 0x5A5A1234;
+    REG(0x40020800)=seed;REG(0x40020804)=seed;REG(0x4002080C)=seed;REG(0x40020814)=seed;
+    REG(0x40021400)=seed;REG(0x40021404)=seed;REG(0x4002140C)=seed;REG(0x40021420)=seed;
+    uint32_t dMode=REG(0x40020C00),dType=REG(0x40020C04),dPull=REG(0x40020C0C),dOutput=REG(0x40020C14);
+    initMotor();
+    assert(REG(0x40020800)==((seed&~0x03000000u)|0x01000000u));
+    assert(REG(0x40020804)==(seed&~0x1000u) && REG(0x4002080C)==(seed&~0x03000000u));
+    assert(REG(0x40020814)==(seed&~0x1000u));
+    assert(REG(0x40020C00)==((dMode&~0x30u)|0x10u));
+    assert(REG(0x40020C04)==(dType&~0x04u) && REG(0x40020C0C)==(dPull&~0x30u));
+    assert(REG(0x40020C14)==(dOutput&~0x04u));
+    assert(REG(0x40021400)==((seed&~0x3000u)|0x2000u));
+    assert(REG(0x40021404)==(seed&~0x40u) && REG(0x4002140C)==(seed&~0x3000u));
+    assert(REG(0x40021420)==((seed&~0x0F000000u)|0x03000000u));
+    assert(REG(0x40014428)==0 && REG(0x4001442C)==5999 && REG(0x40014434)==0);
+    assert(REG(0x40014418)==0x68 && REG(0x40014420)==1 && REG(0x40014400)==1);
+    assert(REG(0x4001440C)==0 && (apbClock&RCC_APB2Periph_TIM10));
+    writeFanDuty(500);
+    const int32_t powers[] = {250,-750,1001,-1001,INT32_MIN,0};
+    const uint32_t duties[] = {250,750,1000,1000,1000,0};
+    for(uint32_t i=0;i<6;i++)
+    {
+        writeMotorPower(powers[i]);
+        assert(REG(0x40014434)==duties[i]*6 && REG(0x40014414)==1);
+        assert((REG(0x40020814)&0x1000u)==(powers[i]>0 ? 0x1000u : 0));
+        assert((REG(0x40020C14)&0x04u)==(powers[i]<0 ? 0x04u : 0));
+        assert((REG(0x40020814)&~0x1000u)==(seed&~0x1000u));
+        assert((REG(0x40020C14)&~0x04u)==(dOutput&~0x04u));
+        assert(REG(0x40010034)==3600 && readTimer2()==123456);
+    }
+    writeMotorPower(-400); writeAirLEDs(10);
+    assert((REG(0x40020C14)&0x04u)!=0 && REG(0x40014434)==2400);
+    writeMotorPower(0);
+    assert((REG(0x40020C14)&0xF8)==0xF8); // Motor stopping must not blank air LEDs.
+    puts("PASS: PC12/PD2 direction, PF6 AF3/TIM10 PWM, signed limits, initial stop and shared-pin preservation.");
 }

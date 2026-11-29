@@ -4,27 +4,33 @@ Organization (Pre-Lecture 12: events, framework, services and state machines)
 
 main.c          Initialize modules, then check events, service one queued event,
                 and send at most one ready serial character per loop.
-events.c/h      Detect sensor changes, timed ball samples and timer expirations.
+game_events.c/h      Detect sensor changes, timed ball samples and timer expirations.
                 An event contains a type, value and Timer 2 timestamp.
-framework.c/h   FIFO queue; dispatch one event per call to runService().
-services.c/h    Route events and perform actions: start/stop, air, fan and status.
-state_machine.c/h
+game_framework.c/h   FIFO queue; dispatch one event per call to executeService().
+game_services.c/h    Route events and perform actions: start/stop, air, fan and status.
+game_stateMachine.c/h
                 WELCOME/PLAYING game machine, REPOSITIONING/HOLDING round
-                machine, and the separate min-max-min pump machine.
-targets.c/h     Select targetLED_1/2/3, compare ball distance and accumulate
-                in-range holding time. Consecutive targets must differ.
-tachometer.c/h  Convert interrupt pulse counts and elapsed time into RPM events.
+                machine, and the separate min-max-min pump machine. Also selects
+                targets, checks ball distance, accumulates holding time and tracks
+                passed rounds. Consecutive targets must differ.
+sensors.c/h     Read ball, hand, lever and motor sensors; initialize tachometer
+                input and convert interrupt pulse counts into RPM events.
 interruptcontroller_mort.c/h
                 Configure PD12 rising-edge interrupts and count fan tach pulses.
 serial.c/h      Buffered ready-only UART; no runtime UART wait loops.
+led.c/h         Air LED pin array and absolute updates of the first N LEDs.
+motor.c/h       Fan PWM and separate motor direction/enable PWM commands.
+fan_control.c/h Map hand distance and available air to fan duty.
 game_config.h   Game rules, target distances, sample intervals and air settings.
-fan_config.h    Fan PWM, hand mapping, tach enable, pulses/rev and sample interval.
-calibration.h   Measured Sharp calibration points and lever thresholds.
+config_output.h Fan and motor PWM, fan hand mapping, motor play power, LED counts
+                and serial status interval.
+config_sensor.h Sharp calibration, lever thresholds, clock sensor polarity,
+                button debounce, input sampling and tachometer settings.
 
 Event path example
 
-Ball sample -> BALL_SAMPLE_READY -> FIFO -> runService()
-  -> runRoundStateMachine() -> recordTargetSample().
+Ball sample -> BALL_SAMPLE_READY -> FIFO -> executeService()
+  -> runCycleStateMachine() -> accumulateHoldingTime().
 
 Holding timeout -> HOLDING_TIMEOUT -> round machine checks accumulated time
   -> ROUND_PASSED or ROUND_FAILED -> game machine starts the next round or
@@ -91,18 +97,27 @@ that LED. They remain 0 in game_config.h until measured; startup explains this
 and the game cannot start with those unknown values. Tests supply separate
 example distances without changing production settings.
 
-Target LED selection and air LED count are available in software/status.
-Outputs awaiting pin assignment and hardware integration:
-- 10 air-status LEDs, ordered from the first to the tenth air level.
-- 3 target LEDs: targetLED_1, targetLED_2 and targetLED_3.
-- Clock-arm motor control through its motor driver, including return to START.
-  The number of control pins depends on the driver connection.
-- Speaker signal through the amplifier, for game status and height tones.
+The air LEDs now follow the game air level: writeAirLEDs(airLevel / AIR_PER_LED).
+Each call sets all 10 outputs, following LED1-LED10 in wiring/pin_assignment.jpeg.
+They start OFF, show 10 LEDs at game start, decrease with air use, increase when
+pumping, and turn OFF when the game ends. The common-ground LED connection in
+the image is implemented as HIGH = ON. Target LEDs remain logical until assigned.
 
-Keep pins for each LED group close together and in order for easier debugging.
-Preserve existing sensor, serial and fan PWM assignments when planning these
-outputs. Final pins await the hardware team's connections. Speaker/audio code
-remains deferred until the game works and audio work is requested again.
+Motor 1A/2A inputs are PC12/PD2, with PF6 AF3/TIM10_CH1 as enable PWM.
+initMotor starts stopped. writeMotorPower accepts -1000 to +1000,
+sets enable duty to zero before switching direction, then applies the new duty.
+Game start applies MOTOR_PLAY_POWER; all game exit paths command zero.
+That setting remains 0 in config_output.h until motor speed/direction are checked.
+The user confirmed the Lab 5 motor with a 12 V motor supply. Lab 5 uses an
+L293B with separate 5 V logic power and the same direction/enable input pattern.
+Motor PWM uses Lab 5's 30 kHz: Timer 10 clock 180 MHz, PSC = 0, ARR = 5999.
+Automatic return-to-HOME and encoder control are not implemented by this pin
+update. PC10/PC11 are reserved for the encoder shown in the image.
+
+Five signal assignments remain pending, as requested: targetLED_1, targetLED_2,
+targetLED_3, external start button, and speaker/amplifier signal. Speaker code
+remains deferred. Existing SHARP sensor, serial, fan PWM and proposed fan tach
+pins stay unchanged. All applied and pending pins are in wiring/pin_assignments.txt.
 
 The BOM start button is Adafruit 1190, a 60 mm red arcade button with an optional
 LED. Its switch is normally open and closes when pressed:
@@ -112,16 +127,17 @@ so the electrical level is LOW when pressed. readStartButton() normalizes this
 to 1=pressed, 0=released. That function currently returns released because the
 GPIO pin is unassigned. Replace its placeholder and initialize the pin once
 hardware is confirmed. The button LED is a separate output, not implemented.
-START_BUTTON_DEBOUNCE_US in game_config.h sets the debounce interval.
+START_BUTTON_DEBOUNCE_US in config_sensor.h sets the debounce interval.
 
 Sensor audit against the downloaded Team#3 BOM:
 - Actual hand and ball measurement use two analog Sharp sensors, as confirmed
   by the user. Keep the measured calibration, ADC scan and DMA buffer.
 - BOM row 27's VL53L4CD is unused. Do not add I2C or a sensor library.
 - BOM row 26 names GP2Y0A21YK0F; the sensors described/calibrated by the user
-  were marked 2Y0A02. Use the measured calibration already in calibration.h.
-- Lever potentiometer and two EE-SX1042 clock sensors are in the code. START
-  is read and recorded; END ends play. Clock-motor actuation is still pending.
+  were marked 2Y0A02. Use the measured calibration already in config_sensor.h.
+- Lever potentiometer and two EE-SX1042 motor sensors are in the code. HOME
+  is read on PF14 and recorded; END on PF15 ends play. Motor pins/PWM
+  are implemented; running power and homing still need hardware setup.
 - Fan tach support is implemented but remains disabled pending pin confirmation.
 The firmware uses the existing register drivers and links without added libraries.
 
@@ -165,7 +181,7 @@ Tests cover EXTI routing and pulse counting, shared interrupt filtering,
 pulse/time wrap, button bounce/release/rearming and no button reads during play,
 FIFO/event timestamps, serial backpressure, boundary timing,
 cumulative holding percentage, all rounds, alternate header settings, pumping,
-air/hand limits, counter wrap, tach RPM, and GPIO/ADC/DMA/PWM register setup.
+air/hand limits, counter wrap, tach RPM, and GPIO/ADC/DMA/PWM register setup, air LED order and motor GPIO preservation.
 Local register tests emulate memory; electrical behavior still needs a board test.
 Raw ADC noise/dropout simulations and their current limitations are recorded
 in tests/SENSOR_SIMULATION.txt. Run them with the same local verification command.
