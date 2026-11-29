@@ -31,6 +31,7 @@ struct GameStatus
 };
 
 void initServices(void);
+void showTarget(uint32_t number);
 void executeService(struct Event event);
 void startGame(void);
 void stopGame(enum GameResult result);

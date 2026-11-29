@@ -16,6 +16,7 @@ void initProject(void)
     initMotor();
     initSensors();
     initAirLEDs();
+    initTargetLEDs();
 
     initFramework();
     initServices();

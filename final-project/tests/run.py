@@ -15,6 +15,9 @@ with tempfile.TemporaryDirectory(prefix="game-tests-") as folder:
     run(flags + ["-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                  "tests/check_motor_position.c", "-o", str(folder / "motor_position")])
     run([str(folder / "motor_position")])
+    run(flags + ["-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
+                 "tests/check_target_led_test.c", "src/sensors.c", "-o", str(folder / "target_led")])
+    run([str(folder / "target_led")])
     run(flags + ["tests/check_framework.c", "src/game_framework.c", "-o", str(folder / "framework")])
     run([str(folder / "framework")])
     run(flags + ["tests/check_serial.c", "src/serial.c", "-o", str(folder / "serial")])
@@ -31,7 +34,7 @@ with tempfile.TemporaryDirectory(prefix="game-tests-") as folder:
         run(flags + ["-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections"] + geometry + config + ["tests/check_targets.c", "-o", str(folder / "targets")])
         run([str(folder / "targets")])
     # Feed raw ADC traces through the real calibration, events and state machines.
-    run(flags + geometry + ["tests/check_sensor_noise.c", "src/sensors.c", "src/game_events.c",
+    run(flags + ["tests/check_sensor_noise.c", "src/sensors.c", "src/game_events.c",
                  "src/game_framework.c", "src/game_services.c", "src/game_stateMachine.c", "src/serial.c",
                  "src/fan_control.c", "-o", str(folder / "noise")])
     run([str(folder / "noise")])

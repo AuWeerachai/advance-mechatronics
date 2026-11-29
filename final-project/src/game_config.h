@@ -16,18 +16,18 @@
 #ifndef TARGET_REQUIRED_PERCENT
 #define TARGET_REQUIRED_PERCENT 80U
 #endif
-#define TARGET_TOLERANCE_CM 3U
 
 // Measured DOWN from the top SHARP sensor to the ball at each LED.
-// 0 means not measured yet. The game stays in WELCOME until all three are set.
+// LED1 = top (nearest sensor), LED2 = middle, LED3 = bottom (farthest sensor).
+// Rounded cm for status display only. Target acceptance uses the confirmed ADC bands.
 #ifndef TARGET_LED_1_DISTANCE_CM
-#define TARGET_LED_1_DISTANCE_CM 0U
+#define TARGET_LED_1_DISTANCE_CM 24U
 #endif
 #ifndef TARGET_LED_2_DISTANCE_CM
-#define TARGET_LED_2_DISTANCE_CM 0U
+#define TARGET_LED_2_DISTANCE_CM 40U
 #endif
 #ifndef TARGET_LED_3_DISTANCE_CM
-#define TARGET_LED_3_DISTANCE_CM 0U
+#define TARGET_LED_3_DISTANCE_CM 57U
 #endif
 
 

@@ -30,6 +30,27 @@ void initAirLEDs(void)
     writeAirLEDs(0);
 }
 
+void initTargetLEDs(void)
+{
+    initGpioTargetLEDs();
+}
+
+void writeTargetLED(uint32_t number, uint32_t value)
+{
+    if(number == 1)
+    {
+        writeGpioOutput(GPIOE_BASE_MORT, 0x0400, value); // PE10, CN12 pin 47: top, white wire.
+    }
+    else if(number == 2)
+    {
+        writeGpioOutput(GPIOE_BASE_MORT, 0x1000, value); // PE12, CN12 pin 49: middle, green wire.
+    }
+    else if(number == 3)
+    {
+        writeGpioOutput(GPIOE_BASE_MORT, 0x4000, value); // PE14, CN12 pin 51: bottom, blue wire.
+    }
+}
+
 void writeAirLEDs(uint32_t numberOn)
 {
     uint32_t i;

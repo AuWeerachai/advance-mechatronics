@@ -23,6 +23,9 @@ void initFan(void) { fanDuty = 0; }
 void writeFanDuty(uint32_t duty) { assert(duty <= 1000); fanDuty = duty; }
 static uint32_t airLEDCount;
 static int32_t motorPower;
+static uint32_t targetOutputs[3];
+void initTargetLEDs(void) { for(uint32_t i=0;i<3;i++) targetOutputs[i]=0; }
+void writeTargetLED(uint32_t number, uint32_t value) { assert(number>=1 && number<=3); targetOutputs[number-1]=value; }
 void initAirLEDs(void) { airLEDCount = 0; }
 void writeAirLEDs(uint32_t count) { assert(count <= 10); airLEDCount = count; }
 void initMotor(void) { motorPower = 0; }
@@ -65,9 +68,9 @@ static void advance(uint32_t duration)
 
 static uint16_t rawAt(uint32_t cm)
 {
-    // Pick a raw value the actual calibration maps to this whole-centimetre value.
-    for(uint32_t raw = SHARP_ADC_MIN; raw <= SHARP_ADC_MAX; raw++)
-        if(calculateSharpDistanceCm(raw) == cm) return raw;
+    if(cm==TARGET_LED_1_DISTANCE_CM) return 2800;
+    if(cm==TARGET_LED_2_DISTANCE_CM) return 2300;
+    if(cm==TARGET_LED_3_DISTANCE_CM) return 1900;
     assert(0); return 0;
 }
 
@@ -113,8 +116,18 @@ int main(void)
     resetGame();
     advance(TARGET_REPOSITION_US - 10000);
     adc[0] = 4095; advance(10000);
-    assert(readGameStatus()->result == FAILED_REPOSITION);
-    puts("BALL_DEADLINE_DROPOUT: one invalid sample at the reposition deadline fails the round.");
+    assert(readCycleState()==HOLDING);
+    puts("BALL_DEADLINE_GLITCH: one outside sample at the deadline is ignored by the filter.");
+
+    resetGame(); advance(TARGET_REPOSITION_US - (BALL_ADC_FILTER_SAMPLES + BALL_TARGET_CONFIRM_SAMPLES) * SENSOR_CHECK_INTERVAL_US);
+    adc[0]=4095; advance((BALL_ADC_FILTER_SAMPLES + BALL_TARGET_CONFIRM_SAMPLES) * SENSOR_CHECK_INTERVAL_US);
+    assert(readGameStatus()->result==FAILED_REPOSITION);
+    puts("BALL_DEADLINE_OUTSIDE: confirmed outside samples before the deadline fail repositioning.");
+
+    resetGame(); adc[0]=0; advance(TARGET_REPOSITION_US - 10000);
+    adc[0]=rawAt(readTargetCurrent()->distance); advance(10000);
+    assert(readGameStatus()->result==FAILED_REPOSITION);
+    puts("BALL_DEADLINE_ENTRY: a single inside reading at the deadline is not confirmed.");
 
     resetGame(); enterHolding();
     uint16_t goodBall = adc[0];
@@ -125,7 +138,7 @@ int main(void)
         advance(10000);
     }
     assert(readTargetCurrent()->roundsPassed == 1);
-    printf("HOLD_10_PERCENT_DROPOUT: passed after %u ms; invalid time is not credited.\n", (now - holdStart) / 1000);
+    printf("HOLD_10_PERCENT_DROPOUT: passed after %u ms; isolated glitches do not change confirmed status.\n", (now - holdStart) / 1000);
 
     resetGame();
     adc[1] = SHARP_ADC_MIN; advance(10000);
@@ -141,14 +154,18 @@ int main(void)
         resetGame(); enterHolding();
         goodBall = adc[0];
         uint32_t badPercent = dropoutPercent[test];
+        uint32_t selectedTarget = readTargetCurrent()->activeLED;
+        uint32_t expectedGoodTime = 0;
         for(uint32_t i = 0; i < TARGET_HOLD_US / 10000; i++)
         {
             adc[0] = i % 100 < badPercent ? 0 : goodBall;
+            if(readBallTarget()==selectedTarget) expectedGoodTime += 10000;
             advance(10000);
         }
         uint32_t passed = readTargetCurrent()->roundsPassed != 0;
-        assert(passed == (badPercent <= 20));
-        printf("HOLD_DROPOUT_%u_PERCENT: %s\n", badPercent, passed ? "PASS ROUND" : "FAIL ROUND");
+        assert(passed == (expectedGoodTime >= TARGET_REQUIRED_TIME_US));
+        printf("HOLD_DROPOUT_%u_PERCENT: %s, confirmed holding time %u ms\n",
+               badPercent, passed ? "PASS ROUND" : "FAIL ROUND", expectedGoodTime / 1000);
     }
 
     // A raw value can be wrong while still lying inside the accepted ADC range.
@@ -172,7 +189,7 @@ int main(void)
     // Each target at its calibration point, with +/-15 raw counts of noise.
     resetGame();
     const int32_t noise[] = {0, 15, -15, 7, -7, 2, -2};
-    const uint16_t targetRaw[] = {0, SHARP_ADC_30_CM, SHARP_ADC_45_CM, SHARP_ADC_60_CM};
+    const uint16_t targetRaw[] = {0, 2800, 2300, 1900};
     uint32_t noiseIndex = 0;
     while(readGameState() == PLAYING)
     {
@@ -206,12 +223,12 @@ int main(void)
             resetGameAt(wrap ? UINT32_MAX - 2000000U : 0);
             advance(TARGET_REPOSITION_US - 10000);
             now += 10000 + lateness[i]; settle();
-            assert((readCycleState() == HOLDING) == (lateness[i] <= BALL_SAMPLE_MAX_GAP_US));
-            if(lateness[i] > BALL_SAMPLE_MAX_GAP_US)
+            assert((readCycleState() == HOLDING) == (lateness[i] + 10000 <= BALL_SAMPLE_MAX_GAP_US));
+            if(lateness[i] + 10000 > BALL_SAMPLE_MAX_GAP_US)
                 assert(readGameStatus()->result == FAILED_REPOSITION);
         }
     }
-    puts("DEADLINE_DELAY_LIMIT: 20 ms allowed; greater delays fail, including across timer wrap.");
+    puts("DEADLINE_DELAY_LIMIT: sampling gaps above 20 ms require fresh confirmation, including timer wrap.");
 
     const uint32_t calibrationRaw[] = {SHARP_ADC_20_CM, SHARP_ADC_30_CM, SHARP_ADC_40_CM,
         SHARP_ADC_45_CM, SHARP_ADC_50_CM, SHARP_ADC_55_CM, SHARP_ADC_60_CM, SHARP_ADC_65_CM, SHARP_ADC_70_CM};

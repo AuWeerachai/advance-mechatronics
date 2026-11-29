@@ -26,6 +26,7 @@ void initGpioD12AsFanTachInput(void);
 
 // Air LEDs and the motor pins from the wiring image.
 void initGpioAirLEDs(void);
+void initGpioTargetLEDs(void);
 void writeGpioOutput(uint32_t port, uint32_t pinMask, uint32_t value);
 void initGpioC12D2AsMotorOutputs(void);
 void initGpioF6AsMotorPWM(void);

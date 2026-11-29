@@ -11,8 +11,9 @@ services, game/round/pump state machines and fan controller.
 Peripheral time and digital inputs are simulated; fan duty commands are recorded.
 This is software logic simulation, not a physical model of ball/fan motion.
 
-Test-only target distances: 30, 45 and 60 cm. Production target distances remain
-unassigned. The normal event sampling interval is 10 ms. Tests advance time in
+Ball tests use the confirmed ADC bands: top 2500-3200, middle 2250-2450,
+bottom 1700-2100. Ball acceptance is separate from displayed distance.
+The normal event sampling interval is 10 ms. Tests advance time in
 1 ms steps, with additional deliberate scheduling gaps.
 The injected noise values and dropout rates are test cases, not measured sensor
 failure rates. Test programs run on the computer; no libraries were added to
@@ -26,13 +27,14 @@ Confirmed behavior
    10 ms intervals. The hand input currently has no filtering.
 3. One valid-range hand spike: a single raw reading corresponding to 70 cm
    changed the fan command from 50% to 100% when air was full.
-4. One invalid ball reading at the reposition deadline failed the round.
-   This follows the current immediate deadline decision; earlier good readings
-   do not replace a bad reading at the deadline.
-5. Holding: injected invalid samples occupying 0%, 10% and 20% of the tested
-   4-second windows passed. 21%, 30% and 100% failed. Invalid samples count as
-   outside the target, rather than reusing the previous valid position.
-   The test keeps the reposition deadline valid for these holding cases.
+4. One outside ball reading at the reposition deadline is ignored after an
+   established inside state. Three consecutive outside readings fail that check.
+   A single inside reading at the deadline does not establish a match.
+5. Holding uses the confirmed status. Three consecutive opposing readings are
+   required for both entry and exit; isolated glitches preserve the last status.
+   Tests compare results against accumulated filtered holding time. Smoothing
+   changes the timing of entry and exit, so raw dropout percentage alone no
+   longer determines the result. Timestamp tests verify the exact 80% boundary.
 6. Range boundary: raw 1130 gives 70 cm, while 1129 is invalid. Alternating
    those values caused 20 fan-command changes in 200 ms, between 100% and 0%.
 7. Lever: a low -> one full-scale spike -> low sequence counted as a complete
@@ -51,9 +53,10 @@ Timing bug found and fixed
 Before: pausing event checks across the reposition deadline, then supplying a
 valid ball reading 80 ms late, started HOLDING. This could accept a late arrival.
 After: game_events.c rejects a reposition check delayed by more than
-BALL_SAMPLE_MAX_GAP_US (currently 20 ms). It reports an invalid position and
-fails the reposition phase. Tests cover the exact 20 ms boundary, one
-microsecond beyond it, 80 ms lateness, and Timer 2 wraparound.
+BALL_SAMPLE_MAX_GAP_US (currently 20 ms). It reports no confirmed target and
+fails the reposition phase. Sampling gaps above 20 ms also reset the filter, so a single new reading
+cannot reuse stale confirmation. Tests cover deadline lateness, missing
+samples, fresh entry and Timer 2 wraparound.
 This is a bounded software deadline check; it does not reconstruct the actual
 ball position during a missed interval.
 
@@ -74,14 +77,22 @@ Nominal distance | Valid converted values | Invalid values
 Whole-centimetre conversion truncates fractional distances. These results
 verify the programmed calibration, not the physical accuracy of either sensor.
 
-Pending filtering decision
---------------------------
-A possible simple change is the middle of 3 readings, sampled 10 ms apart,
-for each SHARP sensor. It can reject an isolated spike without a library.
-It adds up to about 20 ms of software response delay and cannot reliably reject
-long bursts, alternating bad values, stuck valid values or systematic error.
-It also changes which position is accepted at the reposition deadline, so it
-has not been added without resolving that behavior with the user.
+Implemented ball filter
+-----------------------
+sensors.c owns one three-reading inside/outside filter per target. The target
+LED test and game use the same implementation. Both sample at 10 ms intervals;
+three-reading confirmation follows a five-sample trimmed average (discard
+highest/lowest; average the middle three). A sustained step settles within
+about 70 ms including the sampling phase.
+The filter resets at initialization, each new cycle, game end and sampling gaps
+above 20 ms. The timer checker reads the stored result without sampling again.
+Ball events carry the confirmed target number at posting time (0 means none).
+This prevents queued events from silently taking on a later sensor status.
+Only a match with the selected target counts. Target LEDs show the selected
+objective during play, not the ball position as in the bench test.
+Hand filtering is unchanged. The too-close optical ambiguity is unresolved.
+Entry and exit use identical ADC boundaries, with no hysteresis.
+Tests verify confirmed exit one ADC count beyond either boundary for all targets.
 
 Verification
 ------------
@@ -91,3 +102,7 @@ full holding/reposition periods, pump counting, air depletion, PWM limits,
 serial congestion, event queue overflow, timer wrap and tachometer interrupts.
 Some noise tests deliberately confirm undesirable current behavior; a passing
 test suite does not mean all sensor imperfections are handled.
+
+Recorded trace replay: tests/replay_ball.c feeds measurements through sensors.c.
+The 2026-11-29 bottom-to-top trace no longer has the middle OFF-ON flash
+before the peak. The post-peak too-close reversal remains unresolved.

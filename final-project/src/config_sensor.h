@@ -7,7 +7,7 @@
 #define PUMP_LOW_ADC ((uint32_t)15)   // Below 15 is the returned position.
 #define PUMP_HIGH_ADC ((uint32_t)170) // At least 170 marks the top; return low to finish the cycle.
 
-// Shared Sharp calibration: measured with the hand sensor on A1 / PC0.
+// Hand Sharp calibration: measured with the hand sensor on A1 / PC0.
 #define SHARP_MIN_DISTANCE_CM 20U
 #define SHARP_MAX_DISTANCE_CM 70U
 #define SHARP_ADC_20_CM ((uint32_t)3175)
@@ -21,6 +21,30 @@
 #define SHARP_ADC_70_CM ((uint32_t)1140)
 #define SHARP_ADC_MIN ((uint32_t)1130)  // 70cm
 #define SHARP_ADC_MAX ((uint32_t)3200)  // 20cm
+
+// Ball on A0 / PA3: actual ball centered at each target LED.
+// Positions are measured from the sensor face to the BALL CENTER.
+// Ruler readings from the sensor back: 264, 428, 590 mm; subtract 25 mm.
+#define BALL_TOP_DISTANCE_MM 239U
+#define BALL_MIDDLE_DISTANCE_MM 403U
+#define BALL_BOTTOM_DISTANCE_MM 565U
+#define BALL_TOP_ADC 2915U       // Midpoint of measured 2900-2930.
+#define BALL_MIDDLE_ADC 2380U    // Midpoint of measured 2370-2390.
+#define BALL_BOTTOM_ADC 1950U   // Midpoint of corrected measurement 1940-1960.
+// Outside these measured points, extend the nearest straight-line segment.
+
+// Ball-target acceptance bands confirmed on hardware, 2026-11-29. Endpoints included.
+// Use raw ADC for target acceptance; these bands are not an exact +/-3 cm conversion.
+// Top: white / PE10. Middle: green / PE12. Bottom: blue / PE14.
+// Shared by the target LED test and game deadline/holding checks.
+#define BALL_TOP_ACCEPT_ADC_MIN 2500U
+#define BALL_TOP_ACCEPT_ADC_MAX 3200U
+#define BALL_MIDDLE_ACCEPT_ADC_MIN 2250U
+#define BALL_MIDDLE_ACCEPT_ADC_MAX 2450U
+#define BALL_BOTTOM_ACCEPT_ADC_MIN 1700U
+#define BALL_BOTTOM_ACCEPT_ADC_MAX 2100U
+#define BALL_ADC_FILTER_SAMPLES 5U // Discard highest/lowest, average remaining readings.
+#define BALL_TARGET_CONFIRM_SAMPLES 3U // Three consecutive checks before changing inside/outside status.
 
 
 #define SENSOR_CHECK_INTERVAL_US 10000U

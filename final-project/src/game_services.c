@@ -32,6 +32,15 @@ void initServices(void)
     writeFanDuty(0);
     writeMotorPower(0);
     writeAirLEDs(0);
+    showTarget(0);
+}
+
+void showTarget(uint32_t number)
+{
+    // During play, illuminate the selected target regardless of the ball position.
+    writeTargetLED(1, number == 1);
+    writeTargetLED(2, number == 2);
+    writeTargetLED(3, number == 3);
 }
 
 void startGame(void)
@@ -43,7 +52,7 @@ void startGame(void)
     writeMotorPower(MOTOR_PLAY_POWER);
     game.elapsedSeconds = 0;
     game.result = IN_PROGRESS;
-    game.ballDistance = calculateSharpDistanceCm(readBallSensor());
+    game.ballDistance = calculateBallDistanceMm(readBallSensor()) / 10;
     refreshSensors();
     game.fanDuty = updateFanFromHand(game.handDistance, game.airLevel);
 }
@@ -58,6 +67,7 @@ void stopGame(enum GameResult result)
     writeFanDuty(0);
     writeMotorPower(0);
     writeAirLEDs(0);
+    showTarget(0);
 }
 
 void addAir(void)
@@ -236,7 +246,7 @@ void executeService(struct Event event)
         case BALL_SAMPLE_READY:
         case REPOSITION_TIMEOUT:
         case HOLDING_TIMEOUT:
-            game.ballDistance = event.value;
+            game.ballDistance = calculateBallDistanceMm(readBallSensor()) / 10;
             runCycleStateMachine(event);
             break;
 

@@ -59,8 +59,9 @@ are displayed only; neither stops this test. Elapsed time is since m, not a
 measurement of START-to-END travel in this continuous test.
 At 5% duty the motor turned too fast; at 0.5% it did not turn. Air LEDs lit
 while motor drive was enabled and went off with x. Disconnecting the motor
-removed the unwanted LED illumination. The electrical cause is unresolved;
-check the motor-current path and shared ground before further tuning.
+removed the unwanted LED illumination. Later testing confirmed that connecting
+the LED emitter-ground bus directly to Nucleo GND stopped the flickering.
+Keep that ground connection; motor current needs its own supply return path.
 Earlier stops around 218-235 ms were END detections; the user confirmed the
 arm actually reached END. Those readings do not establish a false sensor pulse.
 
@@ -126,15 +127,40 @@ Fan PWM               PE9 / D6      Timer 1 channel 1, AF1, 25 kHz
 Fan tachometer        PD12          Proposed pin; FAN_TACH_CONNECTED remains 0
 Serial TX/RX          PD8/PD9        USART3
 
-Five pending signal assignments
-- targetLED_1
-- targetLED_2
-- targetLED_3
-- External start button
+Target LEDs (HIGH = ON, connect to NPN driver inputs)
+Top targetLED_1        PE10          CN12 pin 47      White wire
+Middle targetLED_2     PE12          CN12 pin 49      Green wire
+Bottom targetLED_3     PE14          CN12 pin 51      Blue wire
+Driver GND                          Nucleo GND (for example CN12 pin 54)
+These are three consecutive odd-numbered positions on the male Morpho header.
+make target-led-test: top ON at ADC 2500-3200, bottom ON at ADC 1700-2100.
+Middle ON at ADC 2250-2450. All band endpoints are inclusive.
+User confirmed these three bands work on hardware on 2026-11-29.
+Saved in src/config_sensor.h as BALL_TOP/MIDDLE/BOTTOM_ACCEPT_ADC_MIN/MAX.
+These are the accepted ball-target ADC bands, separate from the distance estimate.
+These ADC bands now determine the selected target match in the full game too.
+This bench test does not run the game's target selection or holding timer.
+The shared sensors.c filter changes status after three consecutive matching inside/outside checks.
+Checks run every 10 ms. Before checking bands, discard the highest and lowest
+of the latest five ADC readings and average the remaining three.
+Three-reading confirmation follows smoothing; a sustained step settles within
+about 70 ms, depending on values and sampling phase.
+Single-sample glitches are ignored in both directions; ADC bands are unchanged.
+Entry and exit use the same ADC boundaries; no hysteresis.
+The game uses that status at the reposition deadline and for cumulative holding time.
+New cycles and sampling gaps above 20 ms reset the filter for fresh confirmation.
+During the full game only the selected target LED is lit; it stays ON during the cycle.
+The bench test instead lights the LED matching the ball's current filtered band.
+
+External start button: D2 / PF15, also CN12 pin 60; switch to GND.
+The separate button test passed on hardware with 30 ms debounce, active LOW.
+The game input still needs integration after the hardware tests.
+
+Pending signal assignments
 - Speaker signal to its amplifier
 
-The 3 measured target distances are also still required in src/game_config.h.
-They are physical measurements, not pin assignments.
+Target center positions: top 23.9 cm, middle 40.3 cm, bottom 56.5 cm below the sensor face.
+Distance is informational; the confirmed ADC bands decide target acceptance.
 
 ST references
 UM1974, Table 21: connector pin names for NUCLEO-F446ZE

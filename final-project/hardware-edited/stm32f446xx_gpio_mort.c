@@ -44,6 +44,13 @@
 #define PORTF_AFR1_REGISTER (GPIOF_BASE_MORT + 0x20)
 #define GPIO_ODR_OFFSET ((uint32_t)0x14)
 
+// Target LEDs: PE10, PE12, PE14.
+#define PORTE_ODR_TARGET_LED_MASK ((uint32_t)0x5400)
+#define PORTE_MODER_TARGET_LED_MASK ((uint32_t)0x33300000)
+#define PORTE_MODER_TARGET_LED_OUTPUT ((uint32_t)0x11100000)
+#define PORTE_OTYPER_TARGET_LED_MASK ((uint32_t)0x5400)
+#define PORTE_PUPDR_TARGET_LED_MASK ((uint32_t)0x33300000)
+
 // Pin masks and settings.
 #define GPIO_8_MODER ((uint32_t)0x30000)
 #define GPIO_8_MODER_AF ((uint32_t)0x20000)
@@ -318,6 +325,23 @@ void initGpioAirLEDs(void)
     *reg_pointer = *reg_pointer & ~PORTG_OTYPER_AIR_LED_MASK;
     reg_pointer = (volatile uint32_t *)PORTG_PUPDR_REGISTER;
     *reg_pointer = *reg_pointer & ~PORTG_PUPDR_AIR_LED_MASK;
+}
+
+void initGpioTargetLEDs(void)
+{
+    volatile uint32_t * reg_pointer;
+
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOE, ENABLE);
+    // Initially LOW, digital output, push-pull, no internal pull.
+    reg_pointer = (volatile uint32_t *)PORTE_ODR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTE_ODR_TARGET_LED_MASK;
+    reg_pointer = (volatile uint32_t *)PORTE_MODER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTE_MODER_TARGET_LED_MASK;
+    *reg_pointer = *reg_pointer | PORTE_MODER_TARGET_LED_OUTPUT;
+    reg_pointer = (volatile uint32_t *)PORTE_OTYPER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTE_OTYPER_TARGET_LED_MASK;
+    reg_pointer = (volatile uint32_t *)PORTE_PUPDR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTE_PUPDR_TARGET_LED_MASK;
 }
 
 void writeGpioOutput(uint32_t port, uint32_t pinMask, uint32_t value)

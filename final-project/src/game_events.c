@@ -59,6 +59,7 @@ void initEvents(void)
 
     now = readTimer2();
     previousHandDistance = 0;
+    resetBallFilter();
     resetStartButton();
     previousMotorHome = 2; // Neither 0 nor 1: report initial sensor levels once.
     previousMotorEnd = 2;
@@ -92,18 +93,18 @@ void startRoundTimer(enum EventType event, uint32_t startTime, uint32_t duration
 static void checkTimers(uint32_t now)
 {
     uint32_t seconds;
-    uint32_t ballDistance;
+    uint32_t ballTarget;
 
     if(roundTimerRunning != 0 && now - roundTimerStart >= roundTimerDuration)
     {
-        ballDistance = calculateSharpDistanceCm(readBallSensor());
+        ballTarget = readBallTarget();
         if(roundTimeoutEvent == REPOSITION_TIMEOUT
            && now - roundTimerStart - roundTimerDuration > BALL_SAMPLE_MAX_GAP_US)
         {
             // A delayed check cannot establish the ball's position at the deadline.
-            ballDistance = 0;
+            ballTarget = 0;
         }
-        if(queEvent(roundTimeoutEvent, ballDistance) != 0)
+        if(queEvent(roundTimeoutEvent, ballTarget) != 0)
         {
             roundTimerRunning = 0;
         }
@@ -200,7 +201,7 @@ static void checkHandHeight(void)
 static void checkBallHeight(void)
 {
     // A new timed sample is an event even if the measured distance is unchanged.
-    queEvent(BALL_SAMPLE_READY, calculateSharpDistanceCm(readBallSensor()));
+    queEvent(BALL_SAMPLE_READY, updateBallFilter(readBallSensor()));
 }
 
 static void checkLeverValue(void)
@@ -285,6 +286,10 @@ void checkEvents(void)
     }
     if(now - previousSensorTime >= SENSOR_CHECK_INTERVAL_US)
     {
+        if(now - previousSensorTime > BALL_SAMPLE_MAX_GAP_US)
+        {
+            resetBallFilter(); // Require fresh confirmation after a sampling gap.
+        }
         previousSensorTime = now;
         checkHandHeight();
         checkBallHeight();

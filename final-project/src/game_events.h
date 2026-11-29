@@ -32,7 +32,8 @@ enum EventType
 struct Event
 {
     enum EventType type;
-    uint32_t value; // Distance in cm, sensor level, or elapsed seconds, depending on type.
+    uint32_t value; // Hand: cm; ball/timer events: confirmed target number (0-3); other events: level/count.
+    // Ball events carry a snapshot, so queued readings keep their original status.
     uint32_t time;  // Timer 2 microseconds when the event was posted.
 };
 

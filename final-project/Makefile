@@ -42,7 +42,7 @@ S_SOURCES = hardware/startup_stm32f4xx.s
 OBJECTS = $(addprefix build/,$(C_SOURCES:.c=.o) $(S_SOURCES:.s=.o))
 HEADERS = $(wildcard *.h src/*.h hardware/*.h hardware-edited/*.h)
 
-.PHONY: all clean air-led-test clock-start-test motor-test motor-position-test
+.PHONY: all clean air-led-test clock-start-test motor-test motor-position-test button-test ball-sensor-test target-led-test
 
 # Default target rule
 all: build/main.bin
@@ -77,6 +77,30 @@ POSITION_TEST_OBJECTS = build/tests/motor_position_test.o build/src/motor.o buil
 	build/hardware-edited/stm32f446xx_gpio_mort.o build/hardware-edited/stm32f446xx_timer_mort.o
 
 motor-position-test: build/motor_position_test.bin
+
+button-test: build/button_test.bin
+
+build/button_test.elf: $(filter-out build/tests/motor_position_test.o,$(POSITION_TEST_OBJECTS)) build/tests/button_test.o linker.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out build/tests/motor_position_test.o,$(POSITION_TEST_OBJECTS)) build/tests/button_test.o -o $@
+
+build/button_test.bin: build/button_test.elf
+	$(OBJCOPY) -O binary $< $@
+
+ball-sensor-test: build/ball_sensor_test.bin
+
+target-led-test: build/target_led_test.bin
+
+build/target_led_test.elf: $(filter-out build/src/main.o,$(OBJECTS)) build/tests/target_led_test.o linker.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out build/src/main.o,$(OBJECTS)) build/tests/target_led_test.o -o $@
+
+build/target_led_test.bin: build/target_led_test.elf
+	$(OBJCOPY) -O binary $< $@
+
+build/ball_sensor_test.elf: $(filter-out build/src/main.o,$(OBJECTS)) build/tests/ball_sensor_test.o linker.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out build/src/main.o,$(OBJECTS)) build/tests/ball_sensor_test.o -o $@
+
+build/ball_sensor_test.bin: build/ball_sensor_test.elf
+	$(OBJCOPY) -O binary $< $@
 
 build/tests/motor_position_test.o: tests/motor_position_test.h
 

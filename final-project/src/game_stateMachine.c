@@ -25,8 +25,8 @@ static uint32_t previousSampleInRange;
 
 static void resetCycle(void);
 static void startCycle(uint32_t now);
-static uint32_t checkBallAtTarget(uint32_t distance);
-static void accumulateHoldingTime(uint32_t distance, uint32_t sampleTime);
+static uint32_t checkBallAtTarget(uint32_t ballTarget);
+static void accumulateHoldingTime(uint32_t ballTarget, uint32_t sampleTime);
 
 void resetPumpStateMachine(void)
 {
@@ -58,6 +58,7 @@ static void resetGame(enum GameResult result)
     roundState = ROUND_INACTIVE;
     stopGameTimers();
     target.activeLED = targetLED_OFF;
+    resetBallFilter();
     stopGame(result);
     gameState = WELCOME;
     resetStartButton();
@@ -235,7 +236,7 @@ void runPumpStateMachine(struct Event event)
     // Events not accepted by the current pump state are ignored.
 }
 
-// Target selection, distance checks and holding-time calculations.
+// Target selection, filtered ADC-band checks and holding-time calculations.
 static void resetCycle(void)
 {
     target.roundNumber = 0;
@@ -274,7 +275,9 @@ static void startCycle(uint32_t now)
             index = index + 1;
         }
     }
+    resetBallFilter(); // A new cycle must establish a fresh ball position.
     target.activeLED = (enum TargetLED)(index + 1);
+    showTarget(target.activeLED);
     target.distance = targetDistances[index];
     target.roundNumber = target.roundNumber + 1;
     target.repositionStartTime = now;
@@ -284,26 +287,13 @@ static void startCycle(uint32_t now)
     roundState = REPOSITIONING;
 }
 
-static uint32_t checkBallAtTarget(uint32_t distance)
+static uint32_t checkBallAtTarget(uint32_t ballTarget)
 {
-    uint32_t error;
-
-    if(distance == 0 || target.activeLED == targetLED_OFF)
-    {
-        return 0; // Invalid sensor readings cannot satisfy a target.
-    }
-    if(distance >= target.distance)
-    {
-        error = distance - target.distance;
-    }
-    else
-    {
-        error = target.distance - distance;
-    }
-    return error <= TARGET_TOLERANCE_CM;
+    // Only the selected target's confirmed ADC band counts.
+    return target.activeLED != targetLED_OFF && ballTarget == (uint32_t)target.activeLED;
 }
 
-static void accumulateHoldingTime(uint32_t distance, uint32_t sampleTime)
+static void accumulateHoldingTime(uint32_t ballTarget, uint32_t sampleTime)
 {
     uint32_t previousElapsed;
     uint32_t currentElapsed;
@@ -325,5 +315,5 @@ static void accumulateHoldingTime(uint32_t distance, uint32_t sampleTime)
         target.timeInRange = target.timeInRange + currentElapsed - previousElapsed;
     }
     previousSampleTime = sampleTime;
-    previousSampleInRange = checkBallAtTarget(distance);
+    previousSampleInRange = checkBallAtTarget(ballTarget);
 }

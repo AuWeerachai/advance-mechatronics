@@ -27,6 +27,9 @@ void initUSART3(void) { assert(initialization == 1); initialization = 2; }
 void initFan(void) { assert(initialization == 2); initialization = 3; fanCommand = 0; }
 static uint32_t airLEDCount;
 static int32_t motorPower;
+static uint32_t targetOutputs[3];
+void initTargetLEDs(void) { for(uint32_t i=0;i<3;i++) targetOutputs[i]=0; }
+void writeTargetLED(uint32_t number, uint32_t value) { assert(number>=1 && number<=3); targetOutputs[number-1]=value; }
 void initAirLEDs(void) { airLEDCount = 0; }
 void writeAirLEDs(uint32_t count) { assert(count <= 10); airLEDCount = count; }
 void initMotor(void) { motorPower = 0; }
@@ -45,7 +48,19 @@ uint32_t readBallSensor(void) { return ballReading; }
 uint32_t readLeverSensor(void) { return leverReading; }
 uint32_t readClockStart(void) { return startReading; }
 uint32_t readClockEnd(void) { return endReading; }
-// Test game behavior in cm; check_registers.c checks the actual ADC conversion.
+// Mock sensor classification here; check_sensor_noise.c exercises the real two-reading filter.
+static uint32_t ballTarget;
+void resetBallFilter(void) { ballTarget=0; }
+uint32_t readBallTarget(void) { return ballTarget; }
+uint32_t updateBallFilter(uint32_t raw)
+{
+    ballTarget=0;
+    const uint32_t cm[] = {TARGET_LED_1_DISTANCE_CM, TARGET_LED_2_DISTANCE_CM, TARGET_LED_3_DISTANCE_CM};
+    for(uint32_t i=0;i<3;i++) if(raw==cm[i]) ballTarget=i+1;
+    return ballTarget;
+}
+uint32_t calculateBallDistanceMm(uint32_t raw) { return raw*10; }
+// Test hand behavior in cm; check_registers.c checks the actual ADC conversion.
 uint32_t calculateSharpDistanceCm(uint32_t raw) { return raw >= 20 && raw <= 70 ? raw : 0; }
 void writeFanDuty(uint32_t duty) { assert(duty <= 1000); fanCommand = duty; }
 
@@ -162,6 +177,7 @@ static void enterHolding(void)
     assert(readCycleState() == REPOSITIONING);
     advance(1);
     assert(readCycleState() == HOLDING);
+    for(uint32_t i=0;i<3;i++) assert(targetOutputs[i]==(i+1==(uint32_t)readTargetCurrent()->activeLED));
     assert(readTargetCurrent()->holdingStartTime == readTargetCurrent()->repositionStartTime + TARGET_REPOSITION_US);
 }
 
@@ -237,7 +253,7 @@ int main(void)
     runFor(goodPart);
     ballReading = 0; queEvent(BALL_SAMPLE_READY, 0); settle();
     runFor(badPart);
-    ballReading = readTargetCurrent()->distance; queEvent(BALL_SAMPLE_READY, ballReading); settle();
+    ballReading = readTargetCurrent()->distance; queEvent(BALL_SAMPLE_READY, readTargetCurrent()->activeLED); settle();
     runFor(TARGET_REQUIRED_TIME_US - goodPart);
     ballReading = 0; queEvent(BALL_SAMPLE_READY, 0); settle();
     runFor(TARGET_HOLD_US - TARGET_REQUIRED_TIME_US - badPart);
@@ -263,6 +279,7 @@ int main(void)
     }
     assert(readGameState() == WELCOME && readGameStatus()->result == WON);
     assert(readTargetCurrent()->activeLED == targetLED_OFF && fanCommand == 0);
+    for(uint32_t i=0;i<3;i++) assert(targetOutputs[i]==0);
     puts("PASS: all configured rounds, no consecutive target repeats, full holding periods, win and Timer 2 wraparound.");
 
     // Pump edges and configurable reward: mid-stroke or a held maximum cannot count.

@@ -11,6 +11,112 @@ static volatile uint16_t sensorReadings[3];  // DMA updates ball, hand, then lev
 static uint32_t previousTachCount;
 static uint32_t previousTachTime;
 
+struct BallTargetFilter
+{
+    uint32_t inside;
+    uint32_t changeCount;
+};
+
+static struct BallTargetFilter ballTargets[3];
+static uint32_t ballHistory[BALL_ADC_FILTER_SAMPLES];
+static uint32_t ballHistoryCount;
+static uint32_t ballHistoryIndex;
+static uint32_t filteredBallReading;
+
+
+void resetBallFilter(void)
+{
+    uint32_t i;
+    ballHistoryCount = 0;
+    ballHistoryIndex = 0;
+    filteredBallReading = 0;
+    for(i = 0; i < 3; i++)
+    {
+        ballTargets[i].inside = 0;
+        ballTargets[i].changeCount = 0;
+    }
+}
+
+static void filterBallTarget(uint32_t index, uint32_t reading, uint32_t minimum, uint32_t maximum)
+{
+    uint32_t inside;
+
+    // Use the same ADC boundaries for entry and exit.
+    inside = reading >= minimum && reading <= maximum;
+    if(inside == ballTargets[index].inside)
+    {
+        ballTargets[index].changeCount = 0;
+    }
+    else
+    {
+        ballTargets[index].changeCount = ballTargets[index].changeCount + 1;
+        if(ballTargets[index].changeCount >= BALL_TARGET_CONFIRM_SAMPLES)
+        {
+            ballTargets[index].inside = inside;
+            ballTargets[index].changeCount = 0;
+        }
+    }
+}
+
+uint32_t readBallTarget(void)
+{
+    uint32_t i;
+    for(i = 0; i < 3; i++)
+    {
+        if(ballTargets[i].inside != 0)
+        {
+            return i + 1; // 1 = top, 2 = middle, 3 = bottom.
+        }
+    }
+    return 0; // No confirmed target band.
+}
+
+uint32_t readFilteredBallSensor(void)
+{
+    return filteredBallReading;
+}
+
+static uint32_t smoothBallReading(uint32_t reading)
+{
+    uint32_t i;
+    uint32_t sum = 0;
+    uint32_t minimum = reading;
+    uint32_t maximum = reading;
+
+    ballHistory[ballHistoryIndex] = reading;
+    ballHistoryIndex = ballHistoryIndex + 1;
+    if(ballHistoryIndex == BALL_ADC_FILTER_SAMPLES)
+    {
+        ballHistoryIndex = 0;
+    }
+    if(ballHistoryCount < BALL_ADC_FILTER_SAMPLES)
+    {
+        ballHistoryCount = ballHistoryCount + 1;
+    }
+    for(i = 0; i < ballHistoryCount; i++)
+    {
+        sum = sum + ballHistory[i];
+        if(ballHistory[i] < minimum) minimum = ballHistory[i];
+        if(ballHistory[i] > maximum) maximum = ballHistory[i];
+    }
+    if(ballHistoryCount >= 3)
+    {
+        return (sum - minimum - maximum) / (ballHistoryCount - 2);
+    }
+    return sum / ballHistoryCount; // Use only actual samples during startup.
+}
+
+uint32_t updateBallFilter(uint32_t reading)
+{
+    // Call once per 10 ms sample, not again when checking a timer deadline.
+    filteredBallReading = smoothBallReading(reading);
+    reading = filteredBallReading;
+    filterBallTarget(0, reading, BALL_TOP_ACCEPT_ADC_MIN, BALL_TOP_ACCEPT_ADC_MAX);
+    filterBallTarget(1, reading, BALL_MIDDLE_ACCEPT_ADC_MIN, BALL_MIDDLE_ACCEPT_ADC_MAX);
+    filterBallTarget(2, reading, BALL_BOTTOM_ACCEPT_ADC_MIN, BALL_BOTTOM_ACCEPT_ADC_MAX);
+    return readBallTarget();
+}
+
 static void initFanTachometer(void);
 
 void initSensors(void)
@@ -42,10 +148,37 @@ uint32_t readLeverSensor(void)
     return (uint32_t)sensorReadings[2];  // CN11 pin 11 / PF7: raw lever position, 0-4095.
 }
 
+uint32_t calculateBallDistanceMm(uint32_t reading)
+{
+    int32_t distance;
+
+    // Use signed arithmetic: readings above the top point give a smaller distance.
+    // Extend each end segment rather than reject readings or clamp to a target.
+    if(reading >= BALL_MIDDLE_ADC)
+    {
+        distance = (int32_t)BALL_TOP_DISTANCE_MM
+                 + ((int32_t)BALL_TOP_ADC - (int32_t)reading)
+                 * (int32_t)(BALL_MIDDLE_DISTANCE_MM - BALL_TOP_DISTANCE_MM)
+                 / (int32_t)(BALL_TOP_ADC - BALL_MIDDLE_ADC);
+    }
+    else
+    {
+        distance = (int32_t)BALL_MIDDLE_DISTANCE_MM
+                 + ((int32_t)BALL_MIDDLE_ADC - (int32_t)reading)
+                 * (int32_t)(BALL_BOTTOM_DISTANCE_MM - BALL_MIDDLE_DISTANCE_MM)
+                 / (int32_t)(BALL_MIDDLE_ADC - BALL_BOTTOM_ADC);
+    }
+    if(distance < 0)
+    {
+        distance = 0; // A distance cannot be negative.
+    }
+    return (uint32_t)distance;
+}
+
 
 uint32_t calculateSharpDistanceCm(uint32_t reading)
 {
-    // Shared calibration assumes the hand or ball is physically at least 20 cm away.
+    // Hand calibration assumes the hand is physically at least 20 cm away.
     if(reading < SHARP_ADC_MIN || reading > SHARP_ADC_MAX)
     {
         return 0;

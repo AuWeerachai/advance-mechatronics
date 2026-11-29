@@ -51,6 +51,21 @@ int main(void)
         assert(calculateSharpDistanceCm(reading+1)<=distance);
     }
     puts("PASS: shared Sharp calibration points, interpolation, limits and monotonic response.");
+    assert(calculateBallDistanceMm(2915)==239);
+    assert(calculateBallDistanceMm(2380)==403);
+    assert(calculateBallDistanceMm(1950)==565);
+    assert(calculateBallDistanceMm(1940)==568);
+    assert(calculateBallDistanceMm(1960)==561);
+    assert(calculateBallDistanceMm(2165)==484);
+    assert(calculateBallDistanceMm(2930)==235);
+    assert(calculateBallDistanceMm(1939)==569);
+    assert(calculateBallDistanceMm(2931)==235);
+    assert(calculateBallDistanceMm(0)==1299 && calculateBallDistanceMm(4095)==0);
+    for(uint32_t reading=0;reading<4095;reading++)
+    {
+        assert(calculateBallDistanceMm(reading+1)<=calculateBallDistanceMm(reading));
+    }
+    puts("PASS: separate ball calibration, end-segment extrapolation and monotonic response across all ADC readings.");
     assert(mmap((void *)0x40000000,0x30000,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED,-1,0) != MAP_FAILED);
     for(uint32_t seed=0;seed<128;seed++)
     {
@@ -184,6 +199,24 @@ int main(void)
     assert((apb1Clock & RCC_APB1Periph_TIM4) == 0);
     assert(readTimer2()==123456 && REG(0x4001002C)==7199);
     puts("PASS: PD12 digital input preserves other pins and leaves fan PWM and timebase unchanged.");
+
+    // Target GPIO setup preserves the fan and air LED pins on port E.
+    REG(0x40021000)=0xA5A5A5A5; REG(0x40021004)=0xA5A5A5A5;
+    REG(0x4002100C)=0xA5A5A5A5; REG(0x40021014)=0xA5A5A5A5;
+    initTargetLEDs();
+    assert(REG(0x40021000)==((0xA5A5A5A5u & ~0x33300000u) | 0x11100000u));
+    assert(REG(0x40021004)==(0xA5A5A5A5u & ~0x5400u));
+    assert(REG(0x4002100C)==(0xA5A5A5A5u & ~0x33300000u));
+    assert(REG(0x40021014)==(0xA5A5A5A5u & ~0x5400u));
+    const uint32_t targetMasks[] = {0x400, 0x1000, 0x4000};
+    for(uint32_t i=0;i<3;i++)
+    {
+        writeTargetLED(i+1,1);
+        assert(REG(0x40021014)==((0xA5A5A5A5u & ~0x5400u) | targetMasks[i]));
+        writeTargetLED(i+1,0);
+        assert(REG(0x40021014)==(0xA5A5A5A5u & ~0x5400u));
+    }
+    puts("PASS: PE10/PE12/PE14 target LEDs, initially OFF and other port E pins preserved.");
 
     // Air LED numbering follows the physical minimum-to-maximum order.
     const uint32_t ports[] = {0x40020C00, 0x40021000, 0x40021800};
