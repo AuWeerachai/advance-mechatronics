@@ -12,11 +12,11 @@ void initGpioA3AsAnalog(void);
 void initGpioC0AsAnalog(void);
 void initGpioF7AsAnalog(void);
 
-// Motor HOME (PF14) and END (PF15) sensor inputs.
-void initGpioF14AsInput(void);
-void initGpioF15AsInput(void);
-uint32_t readGpioF14(void);
-uint32_t readGpioF15(void);
+// Clock START (PC8 / D43) and END (PC9 / D44) sensor inputs.
+void initGpioC8AsInput(void);
+void initGpioC9AsInput(void);
+uint32_t readGpioC8(void);
+uint32_t readGpioC9(void);
 
 // Fan PWM control input on D6 / PE9.
 void initGpioE9AsFanOutput(void);

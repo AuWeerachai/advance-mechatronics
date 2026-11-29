@@ -19,8 +19,8 @@ void initSensors(void)
     initGpioA3AsAnalog();
     initGpioC0AsAnalog();
     initGpioF7AsAnalog();
-    initGpioF14AsInput();
-    initGpioF15AsInput();
+    initGpioC8AsInput();
+    initGpioC9AsInput();
     initDMA2Stream0(sensorReadings, 3); //equivalent to initDMA2Stream0(&sensorReadings[0], 3);
     initADC3();
     startADC3();
@@ -95,12 +95,12 @@ uint32_t calculateSharpDistanceCm(uint32_t reading)
 
 uint32_t readClockStart(void)
 {
-    return readGpioF14();  // CN12 pin 50 / PF14: HOME, 0 = LOW, 1 = HIGH.
+    return readGpioC8();  // CN8 pin 2 / PC8: START, 0 = clear, 1 = blocked.
 }
 
 uint32_t readClockEnd(void)
 {
-    return readGpioF15();  // CN12 pin 60 / PF15: END, 0 = LOW, 1 = HIGH.
+    return readGpioC9();  // CN8 pin 4 / PC9: END, 0 = clear, 1 = blocked.
 }
 
 uint32_t readStartButton(void)

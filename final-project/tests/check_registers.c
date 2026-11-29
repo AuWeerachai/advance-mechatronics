@@ -62,21 +62,21 @@ int main(void)
         assert(REG(0x40020000)==(value|0xC0));assert(REG(0x4002000C)==(value&~0xC0u));
         assert(REG(0x40020800)==(value|0x03));assert(REG(0x4002080C)==(value&~0x03u));
         assert(REG(0x40021400)==(value|0xC000));assert(REG(0x4002140C)==(value&~0xC000u));
-        REG(0x40021000)=value;REG(0x4002100C)=value;
+        REG(0x40020800)=value;REG(0x4002080C)=value;
         REG(0x40021400)=value;REG(0x4002140C)=value;
-        initGpioF14AsInput();initGpioF15AsInput();
-        assert(REG(0x40021400)==(value&~0xF0000000u));
-        assert(REG(0x4002140C)==((value&~0xF0000000u)|0x50000000u));
-        assert(REG(0x40021000)==value && REG(0x4002100C)==value); // Old PE13 input is untouched.
-        // HOME and END are separate bits in GPIOF's input register.
-        REG(0x40021410)=value&~0xC000u;
-        assert(readGpioF14()==0 && readGpioF15()==0);
-        REG(0x40021410)=(value&~0xC000u)|0x4000u;
-        assert(readGpioF14()==1 && readGpioF15()==0);
-        REG(0x40021410)=(value&~0xC000u)|0x8000u;
-        assert(readGpioF14()==0 && readGpioF15()==1);
-        REG(0x40021410)=value|0xC000u;
-        assert(readGpioF14()==1 && readGpioF15()==1);
+        initGpioC8AsInput();initGpioC9AsInput();
+        assert(REG(0x40020800)==(value&~0x000F0000u));
+        assert(REG(0x4002080C)==((value&~0x000F0000u)|0x00050000u));
+        assert(REG(0x40021400)==value && REG(0x4002140C)==value); // Old PF14/PF15 inputs untouched.
+        // START and END are separate bits in GPIOC's input register.
+        REG(0x40020810)=value&~0x300u;
+        assert(readClockStart()==0 && readClockEnd()==0);
+        REG(0x40020810)=(value&~0x300u)|0x100u;
+        assert(readClockStart()==1 && readClockEnd()==0);
+        REG(0x40020810)=(value&~0x300u)|0x200u;
+        assert(readClockStart()==0 && readClockEnd()==1);
+        REG(0x40020810)=value|0x300u;
+        assert(readClockStart()==1 && readClockEnd()==1);
 
         // Configure only PE9; preserve every other pin, including the air LEDs on PE2-PE4.
         REG(0x40021000)=value;REG(0x40021004)=value;
@@ -185,13 +185,13 @@ int main(void)
     assert(readTimer2()==123456 && REG(0x4001002C)==7199);
     puts("PASS: PD12 digital input preserves other pins and leaves fan PWM and timebase unchanged.");
 
-    // Air LED numbering follows the image, not increasing port/pin number.
+    // Air LED numbering follows the physical minimum-to-maximum order.
     const uint32_t ports[] = {0x40020C00, 0x40021000, 0x40021800};
     const uint32_t outputMasks[] = {0xF8, 0x1C, 0x0C};
     const uint32_t modeMasks[] = {0xFFC0, 0x3F0, 0xF0};
     const uint32_t modeOutput[] = {0x5540, 0x150, 0x50};
-    const uint32_t ledPort[] = {0, 2, 2, 1, 1, 1, 0, 0, 0, 0};
-    const uint32_t ledMask[] = {0x08, 0x04, 0x08, 0x04, 0x10, 0x08, 0x80, 0x40, 0x20, 0x10};
+    const uint32_t ledPort[] = {0, 0, 0, 0, 1, 1, 1, 2, 2, 0};
+    const uint32_t ledMask[] = {0x10, 0x20, 0x40, 0x80, 0x08, 0x10, 0x04, 0x08, 0x04, 0x08};
     uint32_t preserved = 0xA5A5A5A5;
     for(uint32_t port = 0; port < 3; port++)
     {
@@ -218,7 +218,7 @@ int main(void)
             assert(REG(ports[port]+20) == ((preserved & ~outputMasks[port]) | expected[port]));
     }
     writeAirLEDs(3);
-    assert((REG(ports[0]+20)&0xF8)==0x08 && (REG(ports[1]+20)&0x1C)==0 && (REG(ports[2]+20)&0x0C)==0x0C);
+    assert((REG(ports[0]+20)&0xF8)==0x70 && (REG(ports[1]+20)&0x1C)==0 && (REG(ports[2]+20)&0x0C)==0);
     writeAirLEDs(0);
     puts("PASS: all 10 air LED assignments, ordered absolute updates, startup OFF and unrelated GPIO preservation.");
 

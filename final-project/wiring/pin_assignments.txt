@@ -3,49 +3,76 @@ Final-project pin assignments: NUCLEO-F446ZE
 Source: pin_assignment.jpeg, copied without changes from the WhatsApp image
 2026-11-28 at 13.31.28. Connector positions checked against ST UM1974 Table 21.
 
+KiCad correction: air LED order is REVERSED from the original WhatsApp mapping.
+The LED sequence test showed that the original LED10 is physically LED1
+(minimum air), and the original LED1 is physically LED10 (maximum air).
+Reverse the labels in KiCad: 1 <-> 10, 2 <-> 9, 3 <-> 8, 4 <-> 7, 5 <-> 6.
+The firmware and table below now use the corrected physical numbering.
+Keep pin_assignment.jpeg as the original drawing for comparison.
+
 Air-status LEDs (HIGH = ON confirmed by user; common ground as drawn)
 LED       MCU pin       Connector
-LED1      PD3           CN11 pin 40
-LED2      PG2           CN11 pin 42
-LED3      PG3           CN11 pin 44
-LED4      PE2           CN11 pin 46
-LED5      PE4           CN11 pin 48
-LED6      PE3           CN11 pin 47
-LED7      PD7           CN11 pin 45
-LED8      PD6           CN11 pin 43
-LED9      PD5           CN11 pin 41
-LED10     PD4           CN11 pin 39
+LED1       PD4           CN11 pin 39
+LED2       PD5           CN11 pin 41
+LED3       PD6           CN11 pin 43
+LED4       PD7           CN11 pin 45
+LED5       PE3           CN11 pin 47
+LED6       PE4           CN11 pin 48
+LED7       PE2           CN11 pin 46
+LED8       PG3           CN11 pin 44
+LED9       PG2           CN11 pin 42
+LED10      PD3           CN11 pin 40
 LED GND                 CN11 pin 49
 
-The array in src/led.c follows this exact order. writeAirLEDs(3), for example,
-sets PD3, PG2 and PG3 HIGH and the other 7 air LED outputs LOW.
+The physical order was checked on hardware; LED1 is minimum air and LED10 is maximum air.
+The array in src/led.c follows this corrected order. writeAirLEDs(3), for example,
+sets PD4, PD5 and PD6 HIGH and the other 7 air LED outputs LOW.
 
 Motor connections
 Function              MCU pin       Connector       Implementation
 Motor 1A              PC12          CN11 pin 3       Digital output
 Motor 2A              PD2           CN11 pin 4       Digital output
 Motor enable/PWM      PF6           CN11 pin 9       AF3, Timer 10 channel 1
-Motor HOME sensor     PF14          CN12 pin 50      Input, pull-up
-Motor END sensor      PF15          CN12 pin 60      Input, pull-up
+Clock START sensor    PC8 / D43     CN8 pin 2        Input, pull-up
+Clock END sensor      PC9 / D44     CN8 pin 4        Input, pull-up
 Encoder A             PC10          CN11 pin 1       Reserved; not used by game
 Encoder B             PC11          CN11 pin 2       Reserved; not used by game
 
-The image's HOME?/END? labels are applied as PF14 HOME, PF15 END. Confirm which
-physical sensor is attached at bench setup. Blocked light is currently HIGH.
+KiCad correction: the original image's PF14/PF15 sensor labels do not match
+actual wiring. START is PC8 and END is PC9: the top two sockets of CN8's
+right column. Confirmed on hardware: clear = 0, blocked = 1 for both sensors.
 Motor PWM starts at zero. Positive power sets 1A HIGH and 2A LOW; negative power
-reverses them. Mechanical direction depends on motor wiring.
+reverses them. Pin 7 (2A) was connected to the green wire in the four-wire set;
+the user confirmed its Nucleo end is PD2. Pin 1 uses the green wire in the
+three-wire set (PF6); pin 2 uses that set's yellow wire (PC12).
+The original motor measured 7.15 Mohm across its disconnected red/black leads.
+A spare measured 12.2 ohm and was confirmed spinning at 50% duty, too fast.
+Positive drive is confirmed START to END. The two sensors are 180 degrees apart.
+Desired full travel is 40000 ms (5 game cycles, 8 seconds each), giving an
+average output-shaft speed of 180 / 40 = 4.5 degrees/second, or 0.75 rpm.
+The user confirmed that the motor has an encoder. Encoder wiring, count
+direction and counts per output revolution still need checking on the spare.
+The continuous bench test uses 0.5% duty: m starts and x stops. START and END
+are displayed only; neither stops this test. Elapsed time is since m, not a
+measurement of START-to-END travel in this continuous test.
+At 5% duty the motor turned too fast; at 0.5% it did not turn. Air LEDs lit
+while motor drive was enabled and went off with x. Disconnecting the motor
+removed the unwanted LED illumination. The electrical cause is unresolved;
+check the motor-current path and shared ground before further tuning.
+Earlier stops around 218-235 ms were END detections; the user confirmed the
+arm actually reached END. Those readings do not establish a false sensor pulse.
 The user confirmed the same motor as Lab 5, supplied from 12 V. Lab 5's code
 and wiring use an L293B with a separate 5 V logic supply, two direction inputs
 and PWM on enable. The motor code uses the same input pattern on the new pins.
 With that driver circuit, 3.3 V control meets its 2.3 V minimum HIGH threshold.
 Motor PWM now matches Lab 5's 30 kHz. Timer 10 uses PSC = 0 and ARR = 5999:
 180,000,000 / (0 + 1) / (5999 + 1) = 30,000 Hz.
-Suitable play power/direction still need testing; return-to-HOME is unfinished.
-MOTOR_PLAY_POWER in src/config_output.h remains 0 until that setup is done.
+Suitable play speed still needs calibration;
+return-to-HOME is unfinished. MOTOR_PLAY_POWER in src/config_output.h remains
+0 until that setup is done.
 Enable LOW removes drive (coasting), rather than actively braking the arm.
 
-Hardware test decisions: retain blocked = HIGH for the motor sensors and check
-it at the bench. Fan/tach response and the ball SHARP calibration will be checked
+Hardware test result: both clock sensors are confirmed blocked = HIGH. Fan/tach response and the ball SHARP calibration will be checked
 later with the assembled hardware. Fan tach remains disabled until connected.
 
 Pumping lever

@@ -24,7 +24,7 @@
 #define MOTOR_PERIOD_COUNTS (MOTOR_COUNTER_HZ / MOTOR_PWM_FREQUENCY_HZ)
 #define MOTOR_DUTY_SCALE 1000U
 #ifndef MOTOR_PLAY_POWER
-#define MOTOR_PLAY_POWER 0 // Unmeasured speed/direction: keep the arm stopped.
+#define MOTOR_PLAY_POWER 0 // Speed not calibrated: keep the arm stopped.
 #endif
 
 // LED output counts. Target distances remain game settings.

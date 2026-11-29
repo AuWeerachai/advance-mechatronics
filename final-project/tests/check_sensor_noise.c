@@ -30,10 +30,10 @@ void writeMotorPower(int32_t power) { motorPower = power; }
 void initGpioA3AsAnalog(void) {}
 void initGpioC0AsAnalog(void) {}
 void initGpioF7AsAnalog(void) {}
-void initGpioF15AsInput(void) {}
-void initGpioF14AsInput(void) {}
-uint32_t readGpioF14(void) { return motorHome; }
-uint32_t readGpioF15(void) { return motorEnd; }
+void initGpioC9AsInput(void) {}
+void initGpioC8AsInput(void) {}
+uint32_t readGpioC8(void) { return motorHome; }
+uint32_t readGpioC9(void) { return motorEnd; }
 void initDMA2Stream0(volatile uint16_t * destination, uint32_t count)
 {
     assert(count == 3); adc = destination;

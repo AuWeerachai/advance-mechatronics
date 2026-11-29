@@ -98,7 +98,7 @@ and the game cannot start with those unknown values. Tests supply separate
 example distances without changing production settings.
 
 The air LEDs now follow the game air level: writeAirLEDs(airLevel / AIR_PER_LED).
-Each call sets all 10 outputs, following LED1-LED10 in wiring/pin_assignment.jpeg.
+Each call sets all 10 outputs, following the corrected LED1-LED10 order in wiring/pin_assignments.txt.
 They start OFF, show 10 LEDs at game start, decrease with air use, increase when
 pumping, and turn OFF when the game ends. The common-ground LED connection in
 the image is implemented as HIGH = ON. Target LEDs remain logical until assigned.
@@ -107,7 +107,9 @@ Motor 1A/2A inputs are PC12/PD2, with PF6 AF3/TIM10_CH1 as enable PWM.
 initMotor starts stopped. writeMotorPower accepts -1000 to +1000,
 sets enable duty to zero before switching direction, then applies the new duty.
 Game start applies MOTOR_PLAY_POWER; all game exit paths command zero.
-That setting remains 0 in config_output.h until motor speed/direction are checked.
+That setting remains 0 in config_output.h until motor speed is calibrated.
+Positive drive is confirmed START to END, with the sensors 180 degrees apart.
+The desired 40-second travel corresponds to 4.5 degrees/second (0.75 rpm).
 The user confirmed the Lab 5 motor with a 12 V motor supply. Lab 5 uses an
 L293B with separate 5 V logic power and the same direction/enable input pattern.
 Motor PWM uses Lab 5's 30 kHz: Timer 10 clock 180 MHz, PSC = 0, ARR = 5999.
@@ -136,7 +138,7 @@ Sensor audit against the downloaded Team#3 BOM:
 - BOM row 26 names GP2Y0A21YK0F; the sensors described/calibrated by the user
   were marked 2Y0A02. Use the measured calibration already in config_sensor.h.
 - Lever potentiometer and two EE-SX1042 motor sensors are in the code. HOME
-  is read on PF14 and recorded; END on PF15 ends play. Motor pins/PWM
+  is read on PC8 and recorded; END on PC9 ends play. Both read 1 when blocked. Motor pins/PWM
   are implemented; running power and homing still need hardware setup.
 - Fan tach support is implemented but remains disabled pending pin confirmation.
 The firmware uses the existing register drivers and links without added libraries.

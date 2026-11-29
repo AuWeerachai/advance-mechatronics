@@ -23,7 +23,7 @@
 #define PORTD_AFR2_REGISTER (PORTD_BASE_ADDRESS + 0x24)
 #define PORTF_MODER_REGISTER (GPIOF_BASE_MORT + 0x0)
 #define PORTF_PUPDR_REGISTER (GPIOF_BASE_MORT + 0xC)
-#define PORTF_IDR_REGISTER (GPIOF_BASE_MORT + 0x10)
+#define PORTC_IDR_REGISTER (PORTC_BASE_ADDRESS + 0x10)
 #define PORTE_MODER_REGISTER (GPIOE_BASE_MORT + 0x00)
 #define PORTE_OTYPER_REGISTER (GPIOE_BASE_MORT + 0x04)
 #define PORTE_PUPDR_REGISTER (GPIOE_BASE_MORT + 0x0C)
@@ -67,14 +67,14 @@
 #define GPIO_PC0_MODE_MASK ((uint32_t)0x3)
 #define PORTF_MODER_PIN7_MASK ((uint32_t)0xC000)
 #define PORTF_PUPDR_PIN7_MASK ((uint32_t)0xC000)
-#define PORTF_MODER_PIN15_MASK ((uint32_t)0xC0000000)
-#define PORTF_PUPDR_PIN15_MASK ((uint32_t)0xC0000000)
-#define PORTF_PUPDR_PIN15_PULLUP ((uint32_t)0x40000000)
-#define PORTF_IDR_PIN15_MASK ((uint32_t)0x8000)
-#define PORTF_MODER_PIN14_MASK ((uint32_t)0x30000000)
-#define PORTF_PUPDR_PIN14_MASK ((uint32_t)0x30000000)
-#define PORTF_PUPDR_PIN14_PULLUP ((uint32_t)0x10000000)
-#define PORTF_IDR_PIN14_MASK ((uint32_t)0x4000)
+#define PORTC_MODER_PIN9_MASK ((uint32_t)0x000C0000)
+#define PORTC_PUPDR_PIN9_MASK ((uint32_t)0x000C0000)
+#define PORTC_PUPDR_PIN9_PULLUP ((uint32_t)0x00040000)
+#define PORTC_IDR_PIN9_MASK ((uint32_t)0x200)
+#define PORTC_MODER_PIN8_MASK ((uint32_t)0x00030000)
+#define PORTC_PUPDR_PIN8_MASK ((uint32_t)0x00030000)
+#define PORTC_PUPDR_PIN8_PULLUP ((uint32_t)0x00010000)
+#define PORTC_IDR_PIN8_MASK ((uint32_t)0x100)
 
 // D6 / PE9: fan PWM on Timer 1 channel 1, AF1.
 #define PORTE_MODER_PIN9_MASK ((uint32_t)0xC0000)
@@ -190,40 +190,40 @@ void initGpioF7AsAnalog(void)
     *reg_pointer = *reg_pointer & ~PORTF_PUPDR_PIN7_MASK; // No internal pull.
 }
 
-// Motor END sensor: CN12 pin 60 / PF15.
-void initGpioF15AsInput(void)
+// Clock END sensor: CN8 pin 4 / PC9 (D44).
+void initGpioC9AsInput(void)
 {
     volatile uint32_t * reg_pointer;
 
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOF, ENABLE);
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOC, ENABLE);
 
-    reg_pointer = (volatile uint32_t *)PORTF_MODER_REGISTER;
-    *reg_pointer = *reg_pointer & ~PORTF_MODER_PIN15_MASK; // Bits 31:30 = 00: input.
+    reg_pointer = (volatile uint32_t *)PORTC_MODER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTC_MODER_PIN9_MASK; // Bits 19:18 = 00: input.
 
-    reg_pointer = (volatile uint32_t *)PORTF_PUPDR_REGISTER;
-    *reg_pointer = *reg_pointer & ~PORTF_PUPDR_PIN15_MASK;
-    *reg_pointer = *reg_pointer | PORTF_PUPDR_PIN15_PULLUP; // Bits 31:30 = 01: pull up to 3.3 V.
+    reg_pointer = (volatile uint32_t *)PORTC_PUPDR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTC_PUPDR_PIN9_MASK;
+    *reg_pointer = *reg_pointer | PORTC_PUPDR_PIN9_PULLUP; // Bits 19:18 = 01: pull up to 3.3 V.
 }
 
-// Motor HOME sensor: CN12 pin 50 / PF14.
-void initGpioF14AsInput(void)
+// Clock START sensor: CN8 pin 2 / PC8 (D43).
+void initGpioC8AsInput(void)
 {
     volatile uint32_t * reg_pointer;
 
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOF, ENABLE);
-    reg_pointer = (volatile uint32_t *)PORTF_MODER_REGISTER;
-    *reg_pointer = *reg_pointer & ~PORTF_MODER_PIN14_MASK; // Bits 29:28 = 00: input.
-    reg_pointer = (volatile uint32_t *)PORTF_PUPDR_REGISTER;
-    *reg_pointer = *reg_pointer & ~PORTF_PUPDR_PIN14_MASK;
-    *reg_pointer = *reg_pointer | PORTF_PUPDR_PIN14_PULLUP; // Bits 29:28 = 01: pull-up.
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOC, ENABLE);
+    reg_pointer = (volatile uint32_t *)PORTC_MODER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTC_MODER_PIN8_MASK; // Bits 17:16 = 00: input.
+    reg_pointer = (volatile uint32_t *)PORTC_PUPDR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTC_PUPDR_PIN8_MASK;
+    *reg_pointer = *reg_pointer | PORTC_PUPDR_PIN8_PULLUP; // Bits 17:16 = 01: pull-up.
 }
 
-uint32_t readGpioF14(void)
+uint32_t readGpioC8(void)
 {
     volatile uint32_t * reg_pointer;
 
-    reg_pointer = (volatile uint32_t *)PORTF_IDR_REGISTER;
-    if((*reg_pointer & PORTF_IDR_PIN14_MASK) != 0)
+    reg_pointer = (volatile uint32_t *)PORTC_IDR_REGISTER;
+    if((*reg_pointer & PORTC_IDR_PIN8_MASK) != 0)
     {
         return 1;
     }
@@ -233,12 +233,12 @@ uint32_t readGpioF14(void)
     }
 }
 
-uint32_t readGpioF15(void)
+uint32_t readGpioC9(void)
 {
     volatile uint32_t * reg_pointer;
 
-    reg_pointer = (volatile uint32_t *)PORTF_IDR_REGISTER;
-    if((*reg_pointer & PORTF_IDR_PIN15_MASK) != 0)
+    reg_pointer = (volatile uint32_t *)PORTC_IDR_REGISTER;
+    if((*reg_pointer & PORTC_IDR_PIN9_MASK) != 0)
     {
         return 1;
     }

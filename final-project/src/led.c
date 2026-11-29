@@ -9,19 +9,19 @@ struct LEDPin
     uint32_t mask;
 };
 
-// Array order is LED1 to LED10, following the WhatsApp wiring image.
+// Array order is LED1 to LED10, from minimum to maximum air after checking the physical order.
 static const struct LEDPin airLEDs[AIR_LED_COUNT] =
 {
-    {GPIOD_BASE_MORT, 0x08}, // LED1: PD3, CN11 pin 40.
-    {GPIOG_BASE_MORT, 0x04}, // LED2: PG2, CN11 pin 42.
-    {GPIOG_BASE_MORT, 0x08}, // LED3: PG3, CN11 pin 44.
-    {GPIOE_BASE_MORT, 0x04}, // LED4: PE2, CN11 pin 46.
-    {GPIOE_BASE_MORT, 0x10}, // LED5: PE4, CN11 pin 48.
-    {GPIOE_BASE_MORT, 0x08}, // LED6: PE3, CN11 pin 47.
-    {GPIOD_BASE_MORT, 0x80}, // LED7: PD7, CN11 pin 45.
-    {GPIOD_BASE_MORT, 0x40}, // LED8: PD6, CN11 pin 43.
-    {GPIOD_BASE_MORT, 0x20}, // LED9: PD5, CN11 pin 41.
-    {GPIOD_BASE_MORT, 0x10}  // LED10: PD4, CN11 pin 39.
+    {GPIOD_BASE_MORT, 0x10}, // LED1: PD4, CN11 pin 39.
+    {GPIOD_BASE_MORT, 0x20}, // LED2: PD5, CN11 pin 41.
+    {GPIOD_BASE_MORT, 0x40}, // LED3: PD6, CN11 pin 43.
+    {GPIOD_BASE_MORT, 0x80}, // LED4: PD7, CN11 pin 45.
+    {GPIOE_BASE_MORT, 0x08}, // LED5: PE3, CN11 pin 47.
+    {GPIOE_BASE_MORT, 0x10}, // LED6: PE4, CN11 pin 48.
+    {GPIOE_BASE_MORT, 0x04}, // LED7: PE2, CN11 pin 46.
+    {GPIOG_BASE_MORT, 0x08}, // LED8: PG3, CN11 pin 44.
+    {GPIOG_BASE_MORT, 0x04}, // LED9: PG2, CN11 pin 42.
+    {GPIOD_BASE_MORT, 0x08}  // LED10: PD3, CN11 pin 40.
 };
 
 void initAirLEDs(void)

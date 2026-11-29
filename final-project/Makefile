@@ -42,10 +42,34 @@ S_SOURCES = hardware/startup_stm32f4xx.s
 OBJECTS = $(addprefix build/,$(C_SOURCES:.c=.o) $(S_SOURCES:.s=.o))
 HEADERS = $(wildcard *.h src/*.h hardware/*.h hardware-edited/*.h)
 
-.PHONY: all clean
+.PHONY: all clean air-led-test clock-start-test motor-test
 
 # Default target rule
 all: build/main.bin
+
+air-led-test: build/air_led_test.bin
+
+build/air_led_test.elf: $(filter-out build/src/main.o,$(OBJECTS)) build/tests/air_led_test.o linker.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out build/src/main.o,$(OBJECTS)) build/tests/air_led_test.o -o $@
+
+build/air_led_test.bin: build/air_led_test.elf
+	$(OBJCOPY) -O binary $< $@
+
+clock-start-test: build/clock_start_test.bin
+
+build/clock_start_test.elf: $(filter-out build/src/main.o,$(OBJECTS)) build/tests/clock_start_test.o linker.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out build/src/main.o,$(OBJECTS)) build/tests/clock_start_test.o -o $@
+
+build/clock_start_test.bin: build/clock_start_test.elf
+	$(OBJCOPY) -O binary $< $@
+
+motor-test: build/motor_test.bin
+
+build/motor_test.elf: $(filter-out build/src/main.o,$(OBJECTS)) build/tests/motor_test.o linker.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out build/src/main.o,$(OBJECTS)) build/tests/motor_test.o -o $@
+
+build/motor_test.bin: build/motor_test.elf
+	$(OBJCOPY) -O binary $< $@
 
 # Link all object files together into an ELF file
 build/main.elf: $(OBJECTS) linker.ld

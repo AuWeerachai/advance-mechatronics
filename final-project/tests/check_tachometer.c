@@ -18,10 +18,10 @@ static uint32_t acceptEvent = 1, pulseDuringPost;
 void initGpioA3AsAnalog(void) {}
 void initGpioC0AsAnalog(void) {}
 void initGpioF7AsAnalog(void) {}
-void initGpioF14AsInput(void) {}
-void initGpioF15AsInput(void) {}
-uint32_t readGpioF14(void) { return 0; }
-uint32_t readGpioF15(void) { return 0; }
+void initGpioC8AsInput(void) {}
+void initGpioC9AsInput(void) {}
+uint32_t readGpioC8(void) { return 0; }
+uint32_t readGpioC9(void) { return 0; }
 void initADC3(void) {}
 void startADC3(void) {}
 void initDMA2Stream0(volatile uint16_t * destination, uint32_t count)
