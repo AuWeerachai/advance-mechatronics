@@ -1,0 +1,83 @@
+Motor position tuning
+
+Build: make motor-position-test
+Upload build/motor_position_test.bin to the Nucleo as main.bin.
+Firmware starts with motor OFF. Saved travel: 106 counts in 40 seconds.
+Maximum PWM: 5%. The final game's motor control is unchanged.
+Selected default after tuning: profile 1 (Kp=20, Kd=0.4, 10 ms speed interval).
+The user requested returning to the original default after the higher-D tests.
+Reset always selects profile 1; runtime profile changes do not persist.
+
+Close Arduino Serial Monitor before using the Python script.
+The script uses the host Python standard library; no libraries are added to
+the bare-metal firmware.
+
+Run all profiles interactively:
+    python3 tests/tune_motor.py
+Return the arm by hand to START before pressing Enter for each trial.
+The script does not reverse the motor automatically.
+
+Run one profile after returning the arm to START:
+    python3 tests/tune_motor.py --profiles 2 --start
+
+Ctrl-C sends x to stop. Firmware also stops at END, the encoder target,
+wrong direction, no movement for 2 seconds, or the 45-second timeout.
+
+Profiles, selected only while stopped:
+1: Kp=20, Kd=0.4; speed measured over 10 ms (original baseline).
+2: Kp=20, Kd=0.4; speed measured over 400 ms.
+3: Kp=10, Kd=0.4; speed measured over 400 ms.
+4: Kp=5,  Kd=0.4; speed measured over 400 ms.
+5: Kp=10, Kd=0.8; speed measured over 400 ms (compare D with profile 3).
+These are PD comparisons, not a full PID auto-tune. No integral term is used.
+
+Manual serial commands:
+1-5: select profile; m: start at START; x: stop.
+c: optional manual START-to-END calibration; t: CSV; v: readable output.
+Calibration and profile selection are not written to MCU flash at runtime.
+
+Logs go in build/tuning/<timestamp> by default. CSV records include profile,
+state (0=stopped, 1=calibrating, 2=moving), elapsed microseconds, relative
+position, target in thousandths of a count, PWM /1000, sensor states and status.
+JSON summaries compare arrival time, position error, changes in PWM, fraction
+of samples with PWM zero, and time gaps between observed encoder changes.
+These are comparison measures; the encoder cannot resolve motion smaller than
+about 180 / 106 = 1.7 degrees. Watch the physical arm as well.
+Premature END runs with very little measured travel are marked invalid for
+comparison; firmware END stops are never bypassed.
+
+Bench results, 2026-11-29 (build/tuning/comparison):
+Profile 1: END at 38.244 s, 102 counts; RMS error 1.235 counts;
+           PWM zero 59.1%; user observed jitter.
+Profile 2: END at 37.467 s, 99 counts; RMS error 1.542 counts;
+           PWM zero 62.6%; user observed slightly smoother motion, still jitter.
+Profile 3: END reported at 0.785 s, net position 0 counts. User observed only
+           about 10 degrees of movement from START, not arrival at END.
+           INVALID trial: false END detection and inconsistent encoder travel.
+Profile 3 repeat: END at 39.469 s, 104 counts; RMS error 1.160 counts;
+                  PWM zero 41.4%; mean PWM step 0.331 duty units/sample,
+                  compared with 0.669 for profile 1 (1000 units = 100%).
+Profile 4: not run.
+Profile 5: END at 4.431 s, 9 counts; invalid for a full-travel comparison.
+Profile 5 repeat: END at 4.859 s, 12 counts; also invalid for comparison.
+The user rejected the higher-D trial and requested restoring the default.
+These two early stops do not establish the full 40-second response of Kd=0.8.
+
+The initial profile-3 run was invalid. At the user's request, grounding work
+was deferred and profile 3 was repeated with existing END and timeout stops
+retained. The earlier motor-current-related unwanted LED illumination is
+unresolved. Do not use the failed run to rank controller performance.
+
+Plots of measured target position, actual count, tracking error and PWM:
+    PYTHONNOUSERSITE=1 /usr/bin/python3 tests/plot_motor_tuning.py
+To include another completed trial:
+    PYTHONNOUSERSITE=1 /usr/bin/python3 tests/plot_motor_tuning.py --extra PATH_TO_CSV
+PNG and PDF plots are written under build/tuning/comparison. The 10-second
+close-up shows the drive rising and dropping after encoder transitions;
+the encoder staircase alone is not proof of discontinuous physical motion.
+
+Recorded CSVs, JSON summaries and selected plots are also saved under
+tests/tuning_results/2026-11-29 so that the measurements survive build cleanup.
+The profile-3 pause plot shows encoder movement from 92 to 97 counts after
+drive goes to zero, followed by waiting for the target to catch up. Total
+zero-drive interval: 2.09 s. This test coasts; active braking is not implemented.

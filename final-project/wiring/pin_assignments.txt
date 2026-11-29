@@ -36,7 +36,7 @@ Motor enable/PWM      PF6           CN11 pin 9       AF3, Timer 10 channel 1
 Clock START sensor    PC8 / D43     CN8 pin 2        Input, pull-up
 Clock END sensor      PC9 / D44     CN8 pin 4        Input, pull-up
 Encoder A             PC10          CN11 pin 1       Reserved; not used by game
-Encoder B             PC11          CN11 pin 2       Reserved; not used by game
+Encoder B (white)     PC11          CN11 pin 2       Confirmed wire; not used by game
 
 KiCad correction: the original image's PF14/PF15 sensor labels do not match
 actual wiring. START is PC8 and END is PC9: the top two sockets of CN8's
@@ -52,6 +52,8 @@ Desired full travel is 40000 ms (5 game cycles, 8 seconds each), giving an
 average output-shaft speed of 180 / 40 = 4.5 degrees/second, or 0.75 rpm.
 The user confirmed that the motor has an encoder. Encoder wiring, count
 direction and counts per output revolution still need checking on the spare.
+The white encoder wire is confirmed connected to PC11. PC10 is encoder A
+in the final-project drawing; check both signals with the position bench test.
 The continuous bench test uses 0.5% duty: m starts and x stops. START and END
 are displayed only; neither stops this test. Elapsed time is since m, not a
 measurement of START-to-END travel in this continuous test.
@@ -61,6 +63,38 @@ removed the unwanted LED illumination. The electrical cause is unresolved;
 check the motor-current path and shared ground before further tuning.
 Earlier stops around 218-235 ms were END detections; the user confirmed the
 arm actually reached END. Those readings do not establish a false sensor pulse.
+
+Separate position test: make motor-position-test builds build/motor_position_test.bin.
+It starts with motor drive OFF and shows raw encoder count and A/B states.
+c optionally records a hand-moved START-to-END sweep, with the motor OFF.
+The saved travel is 106 counts; place the arm at START and send m to follow
+that travel over 40 s. The first forward movement determines encoder count sign.
+x stops at any time. Unlike the continuous PWM test, this position test stops
+at END, the final encoder target, a timeout, wrong direction or missing motion.
+Its PWM ceiling is now 5%, increased from 3% at the user's request; settings are in
+tests/motor_position_test.h. Gains and available torque still require testing.
+The first calibration recorded 104 counts over the START-to-END sweep.
+At the 1% ceiling, the powered test recorded no encoder movement and stopped
+after 2020 ms, with START still blocked. The user also reported no movement
+at 1.5%. At 2%, it moved to encoder count 7, then the no-movement check
+stopped it at 4720 ms with START and END both clear. At 2.5%, the user reported
+"about 1 second earlier" without a final serial line; the stop reason and
+exact travel time were not established. The user accepted the 3% ceiling as
+good enough and requested a saved travel of 106 counts instead of 104.
+The user then requested a 5% ceiling to try additional correction when behind
+the position target. It completed travel but the user observed stepping.
+See tests/MOTOR_TUNING.txt for the subsequent measured profile comparisons.
+After those comparisons, the user requested returning to the original default:
+Kp=20, Kd=0.4, 10 ms speed interval (profile 1), still 106 counts in 40 s with
+a 5% PWM ceiling. Profile 1 is selected on reset. No active braking was added.
+During profile 3, END falsely triggered after 0.785 s while the arm had moved
+only about 10 degrees; the logged net encoder position was 0 counts.
+The user deferred grounding work and requested response plots and continued
+tuning. Repeated trials retain the END stop and all existing motion timeouts.
+Serial output now saves the commanded PWM before stopping.
+Reset loads the saved 106 counts. An optional c measurement overrides that
+value in RAM until reset. This test does
+not initialize the fan tach interrupt or change the game's motor control.
 The user confirmed the same motor as Lab 5, supplied from 12 V. Lab 5's code
 and wiring use an L293B with a separate 5 V logic supply, two direction inputs
 and PWM on enable. The motor code uses the same input pattern on the new pins.

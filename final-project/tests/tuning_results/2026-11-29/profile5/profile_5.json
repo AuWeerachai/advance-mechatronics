@@ -1,0 +1,15 @@
+{
+  "profile": 5,
+  "completed": true,
+  "valid_for_comparison": false,
+  "stop_reason": "Reached END; check elapsed time",
+  "elapsed_s": 4.431053,
+  "time_error_s": -35.568947,
+  "final_position_counts": 9,
+  "rms_tracking_error_counts": 1.3388310161637227,
+  "mean_pwm_step_units": 0.5,
+  "zero_pwm_percent": 12.415349887133182,
+  "max_observed_count_gap_s": 0.820069,
+  "samples": 443,
+  "max_sample_gap_ms": 10.004
+}

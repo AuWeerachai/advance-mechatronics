@@ -42,7 +42,7 @@ S_SOURCES = hardware/startup_stm32f4xx.s
 OBJECTS = $(addprefix build/,$(C_SOURCES:.c=.o) $(S_SOURCES:.s=.o))
 HEADERS = $(wildcard *.h src/*.h hardware/*.h hardware-edited/*.h)
 
-.PHONY: all clean air-led-test clock-start-test motor-test
+.PHONY: all clean air-led-test clock-start-test motor-test motor-position-test
 
 # Default target rule
 all: build/main.bin
@@ -69,6 +69,21 @@ build/motor_test.elf: $(filter-out build/src/main.o,$(OBJECTS)) build/tests/moto
 	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out build/src/main.o,$(OBJECTS)) build/tests/motor_test.o -o $@
 
 build/motor_test.bin: build/motor_test.elf
+	$(OBJCOPY) -O binary $< $@
+
+POSITION_TEST_OBJECTS = build/tests/motor_position_test.o build/src/motor.o build/src/led.o build/src/serial.o \
+	build/hardware/stm32f446xx_system_mort.o build/hardware/stm32f446xx_rcc_mort.o \
+	build/hardware/stm32f446xx_usart3_mort.o build/hardware/startup_stm32f4xx.o \
+	build/hardware-edited/stm32f446xx_gpio_mort.o build/hardware-edited/stm32f446xx_timer_mort.o
+
+motor-position-test: build/motor_position_test.bin
+
+build/tests/motor_position_test.o: tests/motor_position_test.h
+
+build/motor_position_test.elf: $(POSITION_TEST_OBJECTS) linker.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) $(POSITION_TEST_OBJECTS) -o $@
+
+build/motor_position_test.bin: build/motor_position_test.elf
 	$(OBJCOPY) -O binary $< $@
 
 # Link all object files together into an ELF file

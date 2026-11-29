@@ -1,6 +1,7 @@
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
 
 root = Path(__file__).resolve().parents[1]
 flags = ["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-fno-pie", "-no-pie",
@@ -10,6 +11,10 @@ with tempfile.TemporaryDirectory(prefix="game-tests-") as folder:
     folder = Path(folder)
     def run(args):
         subprocess.run(args, cwd=root, check=True)
+    run([sys.executable, "tests/check_tune_motor.py"])
+    run(flags + ["-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
+                 "tests/check_motor_position.c", "-o", str(folder / "motor_position")])
+    run([str(folder / "motor_position")])
     run(flags + ["tests/check_framework.c", "src/game_framework.c", "-o", str(folder / "framework")])
     run([str(folder / "framework")])
     run(flags + ["tests/check_serial.c", "src/serial.c", "-o", str(folder / "serial")])
