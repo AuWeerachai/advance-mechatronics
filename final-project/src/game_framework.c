@@ -8,7 +8,7 @@ static uint32_t writeIndex;
 static uint32_t eventCount;
 static uint32_t queueOverflow;
 
-void clearEventQueue(void)
+void clearEvent(void)
 {
     readIndex = 0;
     writeIndex = 0;
@@ -17,7 +17,7 @@ void clearEventQueue(void)
 
 void initFramework(void)
 {
-    clearEventQueue();
+    clearEvent();
     queueOverflow = 0;
 }
 
@@ -49,7 +49,7 @@ void sendEvent(void)
     if(queueOverflow != 0)
     {
         // Do not continue a game after losing its input sequence.
-        clearEventQueue();
+        clearEvent();
         queueOverflow = 0;
         event.type = QUEUE_OVERFLOW;
         event.value = 0;

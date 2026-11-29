@@ -156,13 +156,13 @@ static void runFor(uint32_t duration)
 static void enterHolding(void)
 {
     assert(readCycleState() == REPOSITIONING);
-    ballReading = readTargetStatus()->distance;
-    uint32_t elapsed = testTime - readTargetStatus()->repositionStartTime;
+    ballReading = readTargetCurrent()->distance;
+    uint32_t elapsed = testTime - readTargetCurrent()->repositionStartTime;
     runFor(TARGET_REPOSITION_US - elapsed - 1);
     assert(readCycleState() == REPOSITIONING);
     advance(1);
     assert(readCycleState() == HOLDING);
-    assert(readTargetStatus()->holdingStartTime == readTargetStatus()->repositionStartTime + TARGET_REPOSITION_US);
+    assert(readTargetCurrent()->holdingStartTime == readTargetCurrent()->repositionStartTime + TARGET_REPOSITION_US);
 }
 
 int main(void)
@@ -184,7 +184,7 @@ int main(void)
     buttonReading = 1; advance(10000);
     assert(buttonReadCount == readsAtStart); // No input reads, not just ignored events.
     queEvent(START_BUTTON_PRESSED, 0); settle();
-    assert(readGameState() == PLAYING && readTargetStatus()->roundNumber == 1);
+    assert(readGameState() == PLAYING && readTargetCurrent()->roundNumber == 1);
     command('x');
     advance(START_BUTTON_DEBOUNCE_US * 2);
     assert(readGameState() == WELCOME); // Button held across game-over cannot restart.
@@ -211,7 +211,7 @@ int main(void)
     handReading = 0; advance(START_BUTTON_DEBOUNCE_US);
     assert(readGameState() == WELCOME);
     simulateGameStart(70);
-    ballReading = readTargetStatus()->distance;
+    ballReading = readTargetCurrent()->distance;
     runFor(TARGET_REPOSITION_US - SENSOR_CHECK_INTERVAL_US);
     assert(readCycleState() == REPOSITIONING);
     ballReading = 0;
@@ -237,11 +237,11 @@ int main(void)
     runFor(goodPart);
     ballReading = 0; queEvent(BALL_SAMPLE_READY, 0); settle();
     runFor(badPart);
-    ballReading = readTargetStatus()->distance; queEvent(BALL_SAMPLE_READY, ballReading); settle();
+    ballReading = readTargetCurrent()->distance; queEvent(BALL_SAMPLE_READY, ballReading); settle();
     runFor(TARGET_REQUIRED_TIME_US - goodPart);
     ballReading = 0; queEvent(BALL_SAMPLE_READY, 0); settle();
     runFor(TARGET_HOLD_US - TARGET_REQUIRED_TIME_US - badPart);
-    assert(readTargetStatus()->roundsPassed == 1 && readGameState() == PLAYING);
+    assert(readTargetCurrent()->roundsPassed == 1 && readGameState() == PLAYING);
     assert(readCycleState() == REPOSITIONING);
     puts("PASS: two separate in-range visits totaling exactly 80% advance to the next round.");
 
@@ -250,19 +250,19 @@ int main(void)
     enum TargetLED previousTarget = targetLED_OFF;
     for(uint32_t round = 1; round <= TARGET_ROUND_COUNT; round++)
     {
-        assert(readTargetStatus()->roundNumber == round);
-        assert(readTargetStatus()->activeLED >= targetLED_1 && readTargetStatus()->activeLED <= targetLED_3);
-        assert(readTargetStatus()->activeLED != previousTarget);
-        previousTarget = readTargetStatus()->activeLED;
+        assert(readTargetCurrent()->roundNumber == round);
+        assert(readTargetCurrent()->activeLED >= targetLED_1 && readTargetCurrent()->activeLED <= targetLED_3);
+        assert(readTargetCurrent()->activeLED != previousTarget);
+        previousTarget = readTargetCurrent()->activeLED;
         enterHolding();
         runFor(TARGET_HOLD_US - 1);
         assert(readCycleState() == HOLDING);
         advance(1);
-        assert(readTargetStatus()->roundsPassed == round);
+        assert(readTargetCurrent()->roundsPassed == round);
         if(round != TARGET_ROUND_COUNT) assert(readCycleState() == REPOSITIONING);
     }
     assert(readGameState() == WELCOME && readGameStatus()->result == WON);
-    assert(readTargetStatus()->activeLED == targetLED_OFF && fanCommand == 0);
+    assert(readTargetCurrent()->activeLED == targetLED_OFF && fanCommand == 0);
     puts("PASS: all configured rounds, no consecutive target repeats, full holding periods, win and Timer 2 wraparound.");
 
     // Pump edges and configurable reward: mid-stroke or a held maximum cannot count.
@@ -296,7 +296,7 @@ int main(void)
     handReading = 0; advance(10000); assert(fanCommand == 0);
     handReading = 70; advance(10000); advance(START_BUTTON_DEBOUNCE_US);
     assert(readGameState() == PLAYING && fanCommand == 100);
-    assert(readTargetStatus()->repositionStartTime == roundStart); // Hand return does not restart round.
+    assert(readTargetCurrent()->repositionStartTime == roundStart); // Hand return does not restart round.
     puts("PASS: time-based air depletion, empty-air recovery and hand/air PWM limits during play.");
 
     reset(0); simulateGameStart(45);

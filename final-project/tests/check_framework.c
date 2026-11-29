@@ -56,7 +56,7 @@ int main(void)
     sendEvent(); assert(receivedCount == before + 1);
     assert(queEvent(HAND_CHANGED, 55)); sendEvent();
     assert(received[before + 1].value == 55);
-    assert(queEvent(PUMP_COMPLETE, 1)); clearEventQueue();
+    assert(queEvent(PUMP_COMPLETE, 1)); clearEvent();
     before = receivedCount; sendEvent(); assert(receivedCount == before);
     puts("PASS: FIFO order, queue wraparound, one event per call, service-posted events and overflow recovery.");
 }

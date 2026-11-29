@@ -152,7 +152,7 @@ void printGameStatus(void)
     {
         return; // Keep servicing the game if a previous message is still pending.
     }
-    target = readTargetStatus();
+    target = readTargetCurrent();
     if(readGameState() == PLAYING)
     {
         writeSerialText("Round: ");

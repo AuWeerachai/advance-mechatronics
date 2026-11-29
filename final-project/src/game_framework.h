@@ -8,7 +8,7 @@
 void initFramework(void);
 // Returns 1 if stored. A full queue reports QUEUE_OVERFLOW to the service.
 uint32_t queEvent(enum EventType type, uint32_t value);
-void clearEventQueue(void);
+void clearEvent(void);
 void sendEvent(void);
 
 #endif

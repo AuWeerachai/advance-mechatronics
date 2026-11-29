@@ -23,9 +23,9 @@ static uint32_t previousSampleTime;
 static uint32_t previousSampleInRange;
 
 
-static void resetCycles(void);
+static void resetCycle(void);
 static void startCycle(uint32_t now);
-static uint32_t checkBallPosition(uint32_t distance);
+static uint32_t checkBallAtTarget(uint32_t distance);
 static void accumulateHoldingTime(uint32_t distance, uint32_t sampleTime);
 
 void resetPumpStateMachine(void)
@@ -34,9 +34,9 @@ void resetPumpStateMachine(void)
     resetLeverChecker();
 }
 
-void initStateMachines(void)
+void initAllStateMachines(void)
 {
-    resetCycles();
+    resetCycle();
     gameState = WELCOME;
     roundState = ROUND_INACTIVE;
     resetPumpStateMachine();
@@ -51,9 +51,9 @@ enum RoundState readCycleState(void)
     return roundState;
 }
 
-static void endGame(enum GameResult result)
+static void resetGame(enum GameResult result)
 {
-    clearEventQueue();
+    clearEvent();
     resetPumpStateMachine();
     roundState = ROUND_INACTIVE;
     stopGameTimers();
@@ -73,20 +73,20 @@ void runGameStateMachine(struct Event event)
                 case START_BUTTON_PRESSED:
                     if(readGameStatus()->motorAtEnd == 0)
                     {
-                        clearEventQueue();
+                        clearEvent();
                         resetPumpStateMachine();
                         startGame();
-                        resetCycles();
+                        resetCycle();
                         startCycle(readTimer2());
                         startGameTimers();
                         gameState = PLAYING;
                     }
                     break;
                 case STOP_REQUESTED:
-                    endGame(STOPPED);
+                    resetGame(STOPPED);
                     break;
                 case QUEUE_OVERFLOW:
-                    endGame(EVENT_QUEUE_ERROR);
+                    resetGame(EVENT_QUEUE_ERROR);
                     break;
                 default:
                     break; // Ignore play events while waiting for a button press.
@@ -97,28 +97,28 @@ void runGameStateMachine(struct Event event)
             switch(event.type)
             {
                 case GAME_TIMEOUT:
-                    endGame(FAILED_TIME);
+                    resetGame(FAILED_TIME);
                     break;
                 case STOP_REQUESTED:
-                    endGame(STOPPED);
+                    resetGame(STOPPED);
                     break;
                 case QUEUE_OVERFLOW:
-                    endGame(EVENT_QUEUE_ERROR);
+                    resetGame(EVENT_QUEUE_ERROR);
                     break;
                 case MOTOR_END_CHANGED:
                     if(event.value != 0)
                     {
-                        endGame(FAILED_TIME);
+                        resetGame(FAILED_TIME);
                     }
                     break;
                 case ROUND_FAILED:
-                    endGame((enum GameResult)event.value);
+                    resetGame((enum GameResult)event.value);
                     break;
                 case ROUND_PASSED:
                     target.roundsPassed = target.roundsPassed + 1;
-                    if(readTargetStatus()->roundsPassed >= TARGET_ROUND_COUNT)
+                    if(readTargetCurrent()->roundsPassed >= TARGET_ROUND_COUNT)
                     {
-                        endGame(WON);
+                        resetGame(WON);
                     }
                     else
                     {
@@ -143,7 +143,7 @@ void runGameStateMachine(struct Event event)
             }
             break;
         default:
-            endGame(EVENT_QUEUE_ERROR);
+            resetGame(EVENT_QUEUE_ERROR);
             break;
     }
 }
@@ -160,7 +160,7 @@ void runCycleStateMachine(struct Event event)
             // Entering the range early does not shorten the reposition period.
             if(event.type == REPOSITION_TIMEOUT)
             {
-                if(checkBallPosition(event.value) != 0)
+                if(checkBallAtTarget(event.value) != 0)
                 {
                     target.holdingStartTime = target.repositionStartTime + TARGET_REPOSITION_US;
                     target.timeInRange = 0;
@@ -236,7 +236,7 @@ void runPumpStateMachine(struct Event event)
 }
 
 // Target selection, distance checks and holding-time calculations.
-static void resetCycles(void)
+static void resetCycle(void)
 {
     target.roundNumber = 0;
     target.roundsPassed = 0;
@@ -249,7 +249,7 @@ static void resetCycles(void)
     previousSampleInRange = 0;
 }
 
-const struct TargetStatus * readTargetStatus(void)
+const struct TargetStatus * readTargetCurrent(void)
 {
     return &target;
 }
@@ -284,7 +284,7 @@ static void startCycle(uint32_t now)
     roundState = REPOSITIONING;
 }
 
-static uint32_t checkBallPosition(uint32_t distance)
+static uint32_t checkBallAtTarget(uint32_t distance)
 {
     uint32_t error;
 
@@ -325,5 +325,5 @@ static void accumulateHoldingTime(uint32_t distance, uint32_t sampleTime)
         target.timeInRange = target.timeInRange + currentElapsed - previousElapsed;
     }
     previousSampleTime = sampleTime;
-    previousSampleInRange = checkBallPosition(distance);
+    previousSampleInRange = checkBallAtTarget(distance);
 }

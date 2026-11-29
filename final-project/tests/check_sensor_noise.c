@@ -83,7 +83,7 @@ static void resetGameAt(uint32_t startTime)
     advance(100000);
     queEvent(START_BUTTON_PRESSED, 0); settle();
     assert(readGameState() == PLAYING);
-    adc[0] = rawAt(readTargetStatus()->distance);
+    adc[0] = rawAt(readTargetCurrent()->distance);
 }
 
 static void resetGame(void)
@@ -93,7 +93,7 @@ static void resetGame(void)
 
 static void enterHolding(void)
 {
-    uint32_t elapsed = now - readTargetStatus()->repositionStartTime;
+    uint32_t elapsed = now - readTargetCurrent()->repositionStartTime;
     advance(TARGET_REPOSITION_US - elapsed);
     assert(readCycleState() == HOLDING);
 }
@@ -118,13 +118,13 @@ int main(void)
 
     resetGame(); enterHolding();
     uint16_t goodBall = adc[0];
-    uint32_t holdStart = readTargetStatus()->holdingStartTime;
+    uint32_t holdStart = readTargetCurrent()->holdingStartTime;
     for(uint32_t i = 0; i < TARGET_HOLD_US / 10000; i++)
     {
         adc[0] = i % 10 == 0 ? 4095 : goodBall;
         advance(10000);
     }
-    assert(readTargetStatus()->roundsPassed == 1);
+    assert(readTargetCurrent()->roundsPassed == 1);
     printf("HOLD_10_PERCENT_DROPOUT: passed after %u ms; invalid time is not credited.\n", (now - holdStart) / 1000);
 
     resetGame();
@@ -146,7 +146,7 @@ int main(void)
             adc[0] = i % 100 < badPercent ? 0 : goodBall;
             advance(10000);
         }
-        uint32_t passed = readTargetStatus()->roundsPassed != 0;
+        uint32_t passed = readTargetCurrent()->roundsPassed != 0;
         assert(passed == (badPercent <= 20));
         printf("HOLD_DROPOUT_%u_PERCENT: %s\n", badPercent, passed ? "PASS ROUND" : "FAIL ROUND");
     }
@@ -176,7 +176,7 @@ int main(void)
     uint32_t noiseIndex = 0;
     while(readGameState() == PLAYING)
     {
-        uint32_t currentLED = readTargetStatus()->activeLED;
+        uint32_t currentLED = readTargetCurrent()->activeLED;
         adc[0] = (uint16_t)(targetRaw[currentLED] + noise[noiseIndex % 7]);
         adc[1] = (uint16_t)(SHARP_ADC_45_CM + noise[noiseIndex % 7]);
         noiseIndex++;
@@ -188,13 +188,13 @@ int main(void)
 
     // Software cannot distinguish a stuck valid value from a stationary ball.
     resetGame(); enterHolding(); advance(TARGET_HOLD_US);
-    assert(readTargetStatus()->roundsPassed == 1);
+    assert(readTargetCurrent()->roundsPassed == 1);
     puts("STUCK_VALID_VALUE: still accepted as stationary; no freshness diagnostic exists for the sensor/DMA path.");
 
     // Simulate a scheduling gap spanning the deadline, then a late arrival.
     resetGame(); adc[0] = 0; advance(TARGET_REPOSITION_US - 20000);
     now += 100000; // No event checks during the simulated stall.
-    adc[0] = rawAt(readTargetStatus()->distance); settle();
+    adc[0] = rawAt(readTargetCurrent()->distance); settle();
     printf("LATE_DEADLINE_CHECK: checked 80 ms late; holding_started=%u.\n", readCycleState() == HOLDING);
     assert(readGameStatus()->result == FAILED_REPOSITION);
 

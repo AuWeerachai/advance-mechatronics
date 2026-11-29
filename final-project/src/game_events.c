@@ -126,7 +126,7 @@ static void checkTimers(uint32_t now)
     }
 }
 
-static void checkMotorSensor(void)
+static void checkClockPosition(void)
 {
     uint32_t home;
     uint32_t end;
@@ -172,7 +172,7 @@ static void checkStartButton(uint32_t now)
     }
 }
 
-static void checkHand(void)
+static void checkHandHeight(void)
 {
     uint32_t distance;
     enum EventType event;
@@ -197,13 +197,13 @@ static void checkHand(void)
     }
 }
 
-static void checkBall(void)
+static void checkBallHeight(void)
 {
     // A new timed sample is an event even if the measured distance is unchanged.
     queEvent(BALL_SAMPLE_READY, calculateSharpDistanceCm(readBallSensor()));
 }
 
-static void checkLever(void)
+static void checkLeverValue(void)
 {
     uint32_t reading;
     enum LeverRegion region;
@@ -278,7 +278,7 @@ void checkEvents(void)
     uint32_t now;
 
     now = readTimer2();
-    checkMotorSensor();
+    checkClockPosition();
     if(readGameState() == WELCOME)
     {
         checkStartButton(now); // Do not read or debounce the button during play.
@@ -286,9 +286,9 @@ void checkEvents(void)
     if(now - previousSensorTime >= SENSOR_CHECK_INTERVAL_US)
     {
         previousSensorTime = now;
-        checkHand();
-        checkBall();
-        checkLever();
+        checkHandHeight();
+        checkBallHeight();
+        checkLeverValue();
     }
     checkTimers(now);
     checkFanRPMEvent();

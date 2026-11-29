@@ -19,7 +19,7 @@ void initProject(void)
 
     initFramework();
     initServices();
-    initStateMachines();
+    initAllStateMachines();
     initEvents();
     printGameInstruction();
 }

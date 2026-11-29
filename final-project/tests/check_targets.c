@@ -27,7 +27,7 @@ uint32_t readLeverSensor(void) { return leverReading; }
 
 static void prepare(uint32_t start)
 {
-    resetCycles();
+    resetCycle();
     gameState = PLAYING;
     startCycle(start);
     assert(readCycleState() == REPOSITIONING);
@@ -52,8 +52,8 @@ static uint32_t holdingPassed(void)
 // Spread in-range time across two separate visits, using timed sensor samples.
 static void holdFor(uint32_t goodTime)
 {
-    uint32_t start = readTargetStatus()->holdingStartTime;
-    uint32_t distance = readTargetStatus()->distance;
+    uint32_t start = readTargetCurrent()->holdingStartTime;
+    uint32_t distance = readTargetCurrent()->distance;
     uint32_t firstGood = goodTime / 2;
     uint32_t firstBad = (TARGET_HOLD_US - goodTime) / 2;
     for(uint32_t elapsed = 0; elapsed < TARGET_HOLD_US;)
@@ -74,27 +74,27 @@ static void holdFor(uint32_t goodTime)
 int main(void)
 {
     prepare(0);
-    uint32_t d = readTargetStatus()->distance;
-    assert(checkBallPosition(d) && checkBallPosition(d - 3) && checkBallPosition(d + 3));
-    assert(!checkBallPosition(d - 4) && !checkBallPosition(d + 4) && !checkBallPosition(0));
+    uint32_t d = readTargetCurrent()->distance;
+    assert(checkBallAtTarget(d) && checkBallAtTarget(d - 3) && checkBallAtTarget(d + 3));
+    assert(!checkBallAtTarget(d - 4) && !checkBallAtTarget(d + 4) && !checkBallAtTarget(0));
     holdFor(TARGET_REQUIRED_TIME_US);
-    assert(readTargetStatus()->timeInRange == TARGET_REQUIRED_TIME_US);
+    assert(readTargetCurrent()->timeInRange == TARGET_REQUIRED_TIME_US);
     assert(holdingPassed());
     prepare(UINT32_MAX - TARGET_REPOSITION_US - 50000U);
     holdFor(TARGET_REQUIRED_TIME_US - 1);
-    assert(readTargetStatus()->timeInRange == TARGET_REQUIRED_TIME_US - 1);
+    assert(readTargetCurrent()->timeInRange == TARGET_REQUIRED_TIME_US - 1);
     assert(!holdingPassed());
     puts("PASS: inclusive +/-3 cm, cumulative exact 80% passes, one microsecond below fails, counter wrap.");
 
     prepare(0);
-    accumulateHoldingTime(readTargetStatus()->distance, TARGET_REPOSITION_US + TARGET_HOLD_US);
-    assert(readTargetStatus()->timeInRange == 0 && !holdingPassed());
+    accumulateHoldingTime(readTargetCurrent()->distance, TARGET_REPOSITION_US + TARGET_HOLD_US);
+    assert(readTargetCurrent()->timeInRange == 0 && !holdingPassed());
     prepare(0);
     holdFor(TARGET_HOLD_US);
-    assert(readTargetStatus()->timeInRange == TARGET_HOLD_US);
-    accumulateHoldingTime(readTargetStatus()->distance, TARGET_REPOSITION_US + TARGET_HOLD_US + 10000);
-    assert(readTargetStatus()->timeInRange == TARGET_HOLD_US);
-    target.activeLED = targetLED_OFF; assert(!checkBallPosition(d));
+    assert(readTargetCurrent()->timeInRange == TARGET_HOLD_US);
+    accumulateHoldingTime(readTargetCurrent()->distance, TARGET_REPOSITION_US + TARGET_HOLD_US + 10000);
+    assert(readTargetCurrent()->timeInRange == TARGET_HOLD_US);
+    target.activeLED = targetLED_OFF; assert(!checkBallAtTarget(d));
     puts("PASS: missing samples earn no hold time, credited time stops at the deadline, inactive targets cannot match.");
     const uint32_t distances[] = {0, TARGET_LED_1_DISTANCE_CM,
                                   TARGET_LED_2_DISTANCE_CM, TARGET_LED_3_DISTANCE_CM};
@@ -104,25 +104,25 @@ int main(void)
     for(uint32_t firstTime = 0; firstTime < 3; firstTime++)
     {
         // Every new game can select any LED, even after another game was active.
-        resetCycles();
+        resetCycle();
         startCycle(firstTime);
-        enum TargetLED first = readTargetStatus()->activeLED;
+        enum TargetLED first = readTargetCurrent()->activeLED;
         assert(first >= targetLED_1 && first <= targetLED_3);
         firstSeen[first] = 1;
-        assert(readTargetStatus()->roundNumber == 1 && readTargetStatus()->roundsPassed == 0);
-        assert(readTargetStatus()->distance == distances[first]);
+        assert(readTargetCurrent()->roundNumber == 1 && readTargetCurrent()->roundsPassed == 0);
+        assert(readTargetCurrent()->distance == distances[first]);
 
         // Try different input/timer values from each possible current LED.
         for(uint32_t value = 0; value < 16; value++)
         {
             handReading = 0; leverReading = 0;
-            resetCycles();
+            resetCycle();
             startCycle(firstTime);
             handReading = value;
             startCycle(UINT32_MAX - value / 2);
-            enum TargetLED next = readTargetStatus()->activeLED;
+            enum TargetLED next = readTargetCurrent()->activeLED;
             assert(next >= targetLED_1 && next <= targetLED_3 && next != first);
-            assert(readTargetStatus()->distance == distances[next]);
+            assert(readTargetCurrent()->distance == distances[next]);
             nextSeen[first][next] = 1;
         }
         handReading = 0; leverReading = 0;
@@ -137,9 +137,9 @@ int main(void)
     // Unchanged inputs must still give a different target without a retry loop.
     for(uint32_t i = 0; i < 100; i++)
     {
-        enum TargetLED previous = readTargetStatus()->activeLED;
+        enum TargetLED previous = readTargetCurrent()->activeLED;
         startCycle(0);
-        assert(readTargetStatus()->activeLED != previous);
+        assert(readTargetCurrent()->activeLED != previous);
     }
     puts("PASS: any first target, both alternatives from every LED, no consecutive repeats and correct target distance.");
 }

@@ -44,9 +44,9 @@ struct TargetStatus
 };
 
 // Read-only target information for status output.
-const struct TargetStatus * readTargetStatus(void);
+const struct TargetStatus * readTargetCurrent(void);
 
-void initStateMachines(void);
+void initAllStateMachines(void);
 void resetPumpStateMachine(void);
 void runGameStateMachine(struct Event event);
 void runPumpStateMachine(struct Event event);
