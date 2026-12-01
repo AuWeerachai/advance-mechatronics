@@ -16,6 +16,9 @@ static uint32_t now, fanDuty, motorHome, motorEnd;
 static volatile uint16_t * adc;
 
 // Simulate peripheral inputs/time; use the real sensors, calibration and game code.
+void initSpeaker(void) {}
+void playTone(uint32_t frequency) { (void)frequency; }
+void stopSpeaker(void) {}
 void initMotorEncoder(void) {}
 void startClockArm(uint32_t now) { (void)now; writeMotorPower(0); }
 void homeClockArm(uint32_t now) { (void)now; writeMotorPower(0); }

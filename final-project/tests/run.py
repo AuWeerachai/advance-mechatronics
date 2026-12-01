@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix="game-tests-") as folder:
     run(flags + ["tests/check_serial.c", "src/serial.c", "-o", str(folder / "serial")])
     run([str(folder / "serial")])
     game = ["tests/check_logic.c", "src/ball_height_control.c", "src/fan_control.c", "src/game_events.c",
-            "src/game_framework.c", "src/game_services.c", "src/game_stateMachine.c", "src/serial.c"]
+            "src/game_framework.c", "src/game_services.c", "src/game_stateMachine.c", "src/sounds.c", "src/serial.c"]
     # Test-only geometry. These values are not written into production firmware.
     geometry = ["-DTARGET_LED_1_DISTANCE_CM=30", "-DTARGET_LED_2_DISTANCE_CM=45", "-DTARGET_LED_3_DISTANCE_CM=60"]
     for name, config in [("default", []), ("configurable", ["-DTARGET_ROUND_COUNT=2",
@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix="game-tests-") as folder:
         run([str(folder / "targets")])
     # Feed raw ADC traces through the real calibration, events and state machines.
     run(flags + ["-DFAN_TACH_CONNECTED=0", "tests/check_sensor_noise.c", "src/ball_height_control.c", "src/sensors.c", "src/ball_calibration.c", "src/game_events.c",
-                 "src/game_framework.c", "src/game_services.c", "src/game_stateMachine.c", "src/serial.c",
+                 "src/game_framework.c", "src/game_services.c", "src/game_stateMachine.c", "src/sounds.c", "src/serial.c",
                  "src/fan_control.c", "-o", str(folder / "noise")])
     run([str(folder / "noise")])
     for connected in [0, 1]:

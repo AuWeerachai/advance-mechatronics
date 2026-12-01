@@ -24,6 +24,9 @@ static char output[65536];
 static size_t outputLength;
 
 static uint32_t homeRequests;
+void initSpeaker(void) {}
+void playTone(uint32_t frequency) { (void)frequency; }
+void stopSpeaker(void) {}
 void initMotorEncoder(void) {}
 void startClockArm(uint32_t now) { (void)now; writeMotorPower(0); }
 void homeClockArm(uint32_t now) { (void)now; homeRequests++; writeMotorPower(0); }
@@ -268,7 +271,8 @@ static void checkFanStatus(void)
     reset(0); handReading = 40; runFor(500000);
     assert(strstr(output, "Hand: 40 cm") && strstr(output, "Ball: 40.0 cm"));
     simulateGameStart(40); ballReading = 57; runFor(500000);
-    assert(strstr(output, "Hand: 40 cm | Ball request: 40.0 cm | Fan request: 3500 RPM"));
+    assert(strstr(output, "Hand: 40 cm | Ball request: 40.0 cm | Fan request: "));
+    assert(readFanTargetRPM() > 3950); // Ball is below the middle command at startup.
     assert(readGameStatus()->requestedBallMm == 400 && fanCommand > 0);
     queEvent(FAN_RPM_READY, 3500); settle(); runFor(500000);
     assert(readFanTargetRPM() > 3500);
