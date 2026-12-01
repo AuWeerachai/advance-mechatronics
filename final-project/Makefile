@@ -61,6 +61,15 @@ build/analog_scan.elf: $(filter-out build/src/main.o,$(OBJECTS)) build/tests/ana
 build/analog_scan.bin: build/analog_scan.elf
 	$(OBJCOPY) -O binary $< $@
 
+.PHONY: hand-calibration-test
+hand-calibration-test: build/hand_calibration_test.bin
+
+build/hand_calibration_test.elf: $(filter-out build/src/main.o,$(OBJECTS)) build/tests/hand_calibration_test.o linker.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out build/src/main.o,$(OBJECTS)) build/tests/hand_calibration_test.o -o $@
+
+build/hand_calibration_test.bin: build/hand_calibration_test.elf
+	$(OBJCOPY) -O binary $< $@
+
 .PHONY: speaker-test
 speaker-test: build/speaker_test.bin
 

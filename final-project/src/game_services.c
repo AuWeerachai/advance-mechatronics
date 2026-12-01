@@ -15,8 +15,8 @@
 
 static struct GameStatus game;
 static uint32_t startPressCount;
-static enum { FAN_IDLE, FAN_SPINUP, FAN_TRACKING, FAN_FAULT } fanState;
-static uint32_t spinStart, lastUnsettled, lastTach, lastValidBall, lastSafeBall;
+static enum { FAN_IDLE, FAN_TRACKING, FAN_FAULT } fanState;
+static uint32_t lastTach, lastValidBall, lastSafeBall;
 static uint32_t lastAirTime;
 static uint64_t airRemaining;
 static uint32_t gameStartTime;
@@ -48,9 +48,9 @@ static void controlBallHeight(uint32_t mm, uint32_t now)
     if(fanState == FAN_IDLE)
     {
         if(mm < BALL_TOP_COMMAND_MM) return;
-        spinStart = lastUnsettled = lastTach = lastValidBall = lastSafeBall = now;
-        fanState = FAN_SPINUP;
-        game.fanDuty = setFanTargetRPM(3500);
+        // Start height control right away; the height PID picks the first fan speed.
+        lastTach = lastValidBall = lastSafeBall = now;
+        fanState = FAN_TRACKING;
     }
     if(mm) lastValidBall = now;
     if(mm >= BALL_TOP_COMMAND_MM) lastSafeBall = now;
@@ -60,17 +60,6 @@ static void controlBallHeight(uint32_t mm, uint32_t now)
         return;
     }
     if(game.fanRPM) lastTach = now;
-    if(fanState == FAN_SPINUP)
-    {
-        if(game.fanRPM < 3350 || game.fanRPM > 3650) lastUnsettled = now;
-        if(now - lastUnsettled >= 300000U)
-            fanState = FAN_TRACKING;
-        else if(now - spinStart >= 10000000U)
-        {
-            stopHeightControl();
-            fanState = FAN_FAULT;
-        }
-    }
     if(fanState == FAN_TRACKING)
     {
         if(now - lastTach >= 4000000U)
@@ -424,12 +413,12 @@ void executeService(struct Event event)
             if(readTimer2() - event.time <= 2U * HEIGHT_SAMPLE_US)
                 controlBallHeight(event.value, event.time);
             else
-                stopHeightControl();
+                skipBallHeightSample(readTimer2()); // Too old to use: skip it, keep the fan running.
             break;
 
         case FAN_RPM_READY:
             game.fanRPM = event.value;
-            if(fanState == FAN_SPINUP || fanState == FAN_TRACKING)
+            if(fanState == FAN_TRACKING)
                 game.fanDuty = updateFanRPM(game.fanRPM);
             break;
 

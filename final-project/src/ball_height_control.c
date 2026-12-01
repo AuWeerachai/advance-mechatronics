@@ -3,7 +3,7 @@
 #include "config_sensor.h"
 
 struct HeightPID {
-    float kp, ki, kd;
+    float kp, ki, kd, hoverRPM;
 };
 
 static const struct HeightPID top = HEIGHT_PID_TOP;
@@ -22,28 +22,44 @@ static float limit(float value, float minimum, float maximum)
     return value;
 }
 
+// Hand zones (calibrated 2026-12-01 from a hand sweep: low 22.5 cm, high 58.5 cm,
+// split into three 12 cm zones). Each zone holds the ball at one LED:
+//   low zone    -> bottom LED
+//   middle zone -> middle LED
+//   high zone   -> top LED
+// To change zones, the hand must cross the border by 1.5 cm, so a hand resting
+// on a border does not make the ball jump back and forth.
 uint32_t handToBallDistanceMm(uint32_t handCm)
 {
-    static const struct { uint32_t handCm, ballMm; } points[] = {
-        {HAND_BOTTOM_CM, BALL_BOTTOM_COMMAND_MM},
-        {HAND_AT_BOTTOM_LED_CM, BALL_BOTTOM_DISTANCE_MM},
-        {HAND_AT_MIDDLE_LED_CM, BALL_MIDDLE_DISTANCE_MM},
-        {HAND_AT_TOP_LED_CM, BALL_TOP_DISTANCE_MM},
-        {HAND_TOP_CM, BALL_TOP_COMMAND_MM}
-    };
-    if(handCm < HAND_BOTTOM_CM || handCm > HAND_TOP_CM) return 0;
+    static uint32_t zone = 0; // 0 = no hand, 1 = low, 2 = middle, 3 = high.
 
-    for(uint32_t i = 1; i < sizeof(points) / sizeof(points[0]); i++)
+    if(handCm < HAND_BOTTOM_CM || handCm > HAND_TOP_CM)
     {
-        if(handCm <= points[i].handCm)
-        {
-            uint32_t handSpan = points[i].handCm - points[i - 1].handCm;
-            uint32_t ballSpan = points[i - 1].ballMm - points[i].ballMm;
-            uint32_t handRise = handCm - points[i - 1].handCm;
-            return points[i - 1].ballMm - (handRise * ballSpan + handSpan / 2) / handSpan;
-        }
+        zone = 0; // No valid hand: the caller stops the fan.
+        return 0;
     }
-    return 0;
+
+    if(zone == 0)
+    {
+        // Hand just appeared: pick the zone from the plain borders (34.5 and 46.5 cm).
+        if(handCm <= 34) zone = 1;
+        else if(handCm <= 46) zone = 2;
+        else zone = 3;
+    }
+    else
+    {
+        // Change zone only after crossing a border by 1.5 cm.
+        if(zone == 1 && handCm >= HAND_UP_TO_MIDDLE_CM) zone = 2;
+        if(zone == 2 && handCm >= HAND_UP_TO_HIGH_CM) zone = 3;
+        if(zone == 3 && handCm <= HAND_DOWN_TO_MIDDLE_CM) zone = 2;
+        if(zone == 2 && handCm <= HAND_DOWN_TO_LOW_CM) zone = 1;
+        if(handCm >= HAND_UP_TO_HIGH_CM) zone = 3;  // Big jumps go straight to the end zones.
+        if(handCm <= HAND_DOWN_TO_LOW_CM) zone = 1;
+    }
+
+    if(zone == 1) return BALL_BOTTOM_DISTANCE_MM;
+    if(zone == 2) return BALL_MIDDLE_DISTANCE_MM;
+    return BALL_TOP_DISTANCE_MM;
 }
 
 void skipBallHeightSample(uint32_t now)
@@ -80,7 +96,8 @@ static struct HeightPID gainsForTarget(uint32_t targetMm)
     struct HeightPID gains = {
         near.kp + fraction * (far.kp - near.kp),
         near.ki + fraction * (far.ki - near.ki),
-        near.kd + fraction * (far.kd - near.kd)
+        near.kd + fraction * (far.kd - near.kd),
+        near.hoverRPM + fraction * (far.hoverRPM - near.hoverRPM)
     };
     return gains;
 }
@@ -119,19 +136,16 @@ uint32_t requestHeightRPM(uint32_t targetMm, uint32_t measuredMm, uint32_t rpm,
     if(!integralTargetMm) referenceCm = targetCm;
     referenceCm += dt / (HEIGHT_COMMAND_FILTER_S + dt) * (targetCm - referenceCm);
 
-    // Reset the hover correction when the hand commands a new height.
-    uint32_t changeMm = targetMm > integralTargetMm ? targetMm - integralTargetMm : integralTargetMm - targetMm;
-    if(!integralTargetMm || changeMm > HEIGHT_TRIM_RESET_MM)
-    {
-        integralTargetMm = targetMm;
-        integralRPM = 0;
-    }
+    // Keep the hover correction (I) when the zone changes: each LED has its own hover
+    // RPM, so I only holds the small leftover error and should not restart from zero.
+    if(!integralTargetMm) integralRPM = 0;
+    integralTargetMm = targetMm;
 
     struct HeightPID gains = gainsForTarget(targetMm);
     float distanceCm = measuredMm * 0.1f;
     // The sensor faces down. A ball below the command needs more fan speed.
     float error = distanceCm - referenceCm;
-    float baseRPM = HEIGHT_HOVER_RPM + gains.kp * error + gains.kd * ballSpeed(now, distanceCm);
+    float baseRPM = gains.hoverRPM + gains.kp * error + gains.kd * ballSpeed(now, distanceCm);
     float nextIntegral = integralRPM;
     if(rpm)
     {

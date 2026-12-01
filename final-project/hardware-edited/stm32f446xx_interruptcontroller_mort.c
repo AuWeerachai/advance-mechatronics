@@ -209,7 +209,8 @@ void EXTI15_10_IRQHandler(void)
             uint32_t period = now - fanTachLastEdge;
             // Ignore edges too close together for this fan. Keep the previous
             // valid edge so one short glitch cannot create a false high speed.
-            if(fanTachHasEdge == 0 || period >= 2000U)
+            // 4000 us = 7500 RPM at 2 pulses/rev; the fan tops out near 6400 RPM (4.7 ms).
+            if(fanTachHasEdge == 0 || period >= 4000U)
             {
                 fanTachVersion = fanTachVersion + 1;
                 if(fanTachHasEdge != 0 && period <= 250000U)

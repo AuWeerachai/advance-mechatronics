@@ -14,6 +14,7 @@
 // Bench measurements: 20% PWM gave about 600 RPM; 100% gave about 6400 RPM.
 #define FAN_MIN_RUNNING_RPM 600U
 #define FAN_MAX_RPM 6400U
+#define FAN_TACH_MAX_VALID_RPM 7000U // Readings above this are tach noise and are ignored.
 // Initial PWM estimate from the measured fan curve, before feedback correction.
 #define FAN_CALIBRATION_RPM {600U, 1280U, 1800U, 3200U, 3660U, 5100U, 6400U}
 #define FAN_CALIBRATION_DUTY {200U, 250U, 300U, 440U, 500U, 690U, 1000U}
@@ -28,17 +29,19 @@
 #define FAN_CONTROL_MAX_INTERVAL_MS 1000U
 
 // Ball-height PID gains from the three-LED run: Kp, Ki, Kd (cm, seconds, RPM).
-#define HEIGHT_PID_BOTTOM {32.0f, 9.0f, 9.0f}
-#define HEIGHT_PID_MIDDLE {14.0f, 4.0f, 3.0f}
-#define HEIGHT_PID_TOP {8.0f, 3.0f, 2.5f}
-#define HEIGHT_HOVER_RPM 3950U
-#define HEIGHT_COMMAND_FILTER_S 1.6f
+// {kp, ki, kd, hover RPM} for each LED level. Hover RPM = fan speed that holds the
+// ball still at that LED. The ball needs more air near the bottom of the tube.
+// Middle 3950 is the previous single hover value; top and bottom keep the shape of the
+// earlier hover measurements (about +110 RPM at the top LED, +350 at the bottom LED).
+#define HEIGHT_PID_BOTTOM {32.0f, 9.0f, 9.0f, 4300.0f}
+#define HEIGHT_PID_MIDDLE {14.0f, 4.0f, 3.0f, 3950.0f}
+#define HEIGHT_PID_TOP {8.0f, 3.0f, 2.5f, 4060.0f}
+#define HEIGHT_COMMAND_FILTER_S 0.3f // Smooth zone changes a little; 1.6 s made the ball slow.
 #define HEIGHT_SPEED_SAMPLES 7U
 #define HEIGHT_SPEED_MIN_SAMPLES 5U
 #define HEIGHT_MAX_INTERVAL_US 200000U
 #define HEIGHT_INTEGRAL_ERROR_CM 6.0f
 #define HEIGHT_TRIM_LIMIT_RPM 450.0f
-#define HEIGHT_TRIM_RESET_MM 30U // Ignore small hand movements when retaining hover trim.
 
 #if FAN_PWM_PERIOD_COUNTS > 65535U || FAN_PWM_PERIOD_COUNTS == 0U
 #error "Fan PWM period must fit Timer 1."
