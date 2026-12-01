@@ -9,21 +9,22 @@ game_events.c/h      Detect sensor changes, timed ball samples and timer expirat
 game_framework.c/h   FIFO queue; dispatch one event per call to executeService().
 game_services.c/h    Route events and perform actions: start/stop, air, fan and status.
 game_stateMachine.c/h
-                WELCOME/PLAYING game machine, REPOSITIONING/HOLDING round
+                WELCOME/PLAYING/HOMING game machine, REPOSITIONING/HOLDING round
                 machine, and the separate min-max-min pump machine. Also selects
                 targets, checks ball distance, accumulates holding time and tracks
                 passed rounds. Consecutive targets must differ.
 sensors.c/h     Read ball, hand, lever and motor sensors; initialize tachometer
                 input and convert interrupt pulse counts into RPM events.
 interruptcontroller_mort.c/h
-                Configure PD12 rising-edge interrupts and count fan tach pulses.
+                Count PD12 fan tach pulses and PC10/PC11 motor encoder edges.
 serial.c/h      Buffered ready-only UART; no runtime UART wait loops.
 led.c/h         Air LED pin array and absolute updates of the first N LEDs.
 motor.c/h       Fan PWM and separate motor direction/enable PWM commands.
+motor_position.c/h  Move the clock arm along its timed path and reverse it to HOME.
 ball_height_control.c/h  Map hand distance to ball position and correct the requested fan RPM.
 fan_control.c/h  Compare requested and measured RPM and adjust fan PWM.
 game_config.h   Game rules, target distances, sample intervals and air settings.
-config_output.h Fan and motor PWM, fan hand mapping, motor play power, LED counts
+config_output.h Fan and motor PWM, fan hand mapping, clock arm gains and PWM limit, LED counts
                 and serial status interval.
 config_sensor.h Sharp calibration, lever thresholds, clock sensor polarity,
                 button debounce, input sampling and tachometer settings.
@@ -42,19 +43,18 @@ Game behavior with the default rules
 1. WELCOME: fan duty is zero. Read the external START button only in this state.
    After a stable release, a press stable for 30 ms posts START_BUTTON_PRESSED.
    Every bounce restarts the stability timer. There is no delay or wait loop.
-   The external PF15 button starts play when END is clear. The hand commands ball height.
-2. Start with 100% air, reset pump progress and choose a random target LED.
+   Press PF15 with START blocked and END clear to play. Press it away from START
+   to home the arm first. Once home, release and press the button to play.
+2. Start with 100% air, reset pump progress and light the middle target. The order is middle, top, bottom.
 3. REPOSITIONING lasts 12 seconds from the moment the target is selected.
-4. At the reposition deadline, read the ball distance. Outside +/-3 cm or an
-   invalid reading fails immediately and returns to WELCOME with zero fan duty.
-5. Otherwise enter HOLDING for the next full 3 seconds. Accumulate time within
-   +/-3 cm. The required total is 80%, or 2.4 seconds. Separate visits add up;
-   briefly leaving the range does not immediately fail the game.
-6. At the holding deadline, pass if accumulated time meets the requirement.
-   Select another target and repeat. Passing all 5 rounds gives WON, returns
-   to WELCOME, clears the active target and commands zero fan duty.
-7. A failed hold, blocked END sensor, serial stop/timeout or queue overflow
-   also ends the game. Result and completed round count remain available.
+4. At 12 seconds, start scoring wherever the ball is.
+5. During the next 3 seconds, add up time within 3 cm of the target. At least
+   2.4 seconds captures it. Separate visits count toward the same total.
+6. Always play all 3 rounds. At 45 seconds, 2 or 3 captures wins. Otherwise
+   the result is LOST. Serial status shows the score throughout play and homing.
+7. The END sensor and motor faults stop the clock arm. Scoring continues on the
+   game timer. After the result, the arm returns to START unless it is already
+   home or a motor fault needs attention. Serial x and queue overflow stop play.
 8. During PLAYING the button is not read, and START_BUTTON_PRESSED is ignored.
    Returning to WELCOME resets debounce: require a stable release followed by
    a new stable press. A held button cannot restart the game.
@@ -63,8 +63,7 @@ Ball sampling occurs every 10 ms. Each sample describes the following interval.
 An interval longer than BALL_SAMPLE_MAX_GAP_US is not credited. Time beyond
 its holding deadline is not credited. Timing uses unsigned Timer 2 differences
 so the 32-bit microsecond counter wrapping does not disrupt a round.
-If the reposition deadline check runs more than BALL_SAMPLE_MAX_GAP_US late
-(currently 20 ms), the round fails because its deadline position is unknown.
+A late reposition check begins scoring with the available samples.
 
 Pumping, air and hand control run during both round phases
 
@@ -89,10 +88,15 @@ Hand-to-ball position mapping for position control
 
 The hand Sharp points upward. Measure the hand distance up from its sensor.
 The ball Sharp points downward. Measure the ball distance down from its face.
-At the starting position, 20 cm hand maps to 68.5 cm ball. At the other end,
-64 cm hand maps to 17.5 cm ball. Interpolate linearly between these endpoints:
-    ball distance (cm) = 68.5 - (hand distance in cm - 20) * 51 / 44
-The midpoint is 42 cm hand and 43.0 cm ball. Raising the hand commands the ball to rise.
+Measured hand ADC    Hand above PF4     Ball request below A0
+3175                 20 cm              68.5 cm
+2585                 26 cm              56.5 cm (bottom LED)
+1830                 40 cm              40.0 cm (middle LED)
+1320                 55 cm              23.9 cm (top LED)
+1194                 64 cm              17.5 cm
+Interpolate between adjacent rows using hand distance. Each 1 cm of hand rise
+commands 1.18 cm of ball rise between bottom and middle, and 1.07 cm between
+middle and top. The RPM controller uses both requested and measured ball position.
 The height PID starts from a 3950 RPM hover estimate. Its Kp/Ki/Kd at the
 bottom, middle and top LED commands are 32/9/9, 14/4/3 and 8/3/2.5.
 Between LEDs the game interpolates the gains using the commanded ball distance.
@@ -101,7 +105,7 @@ Moving the command more than 3 cm from its last trim reset clears the integral.
 
 Serial
 
-p=one complete stroke, t=timeout, x=stop, ?=help. The button starts play.
+p=one complete stroke, t=stop clock arm, x=stop, ?=help. The button starts play.
 Status is scheduled every 0.5 s: phase, target, ball, accumulated holding time,
 hand, pump progress, elapsed game time, air, air LED count and RPM.
 A zero ball distance means an invalid/out-of-range reading, not a ball at 0 cm.
@@ -121,15 +125,12 @@ the image is implemented as HIGH = ON. Target LEDs use PE10, PE12 and PE14.
 Motor 1A/2A inputs are PC12/PD2, with PF6 AF3/TIM10_CH1 as enable PWM.
 initMotor starts stopped. writeMotorPower accepts -1000 to +1000,
 sets enable duty to zero before switching direction, then applies the new duty.
-Game start applies MOTOR_PLAY_POWER; all game exit paths command zero.
-That setting remains 0 in config_output.h until motor speed is calibrated.
-Positive drive is confirmed START to END, with the sensors 180 degrees apart.
-The desired 40-second travel corresponds to 4.5 degrees/second (0.75 rpm).
-The user confirmed the Lab 5 motor with a 12 V motor supply. Lab 5 uses an
-L293B with separate 5 V logic power and the same direction/enable input pattern.
-Motor PWM uses Lab 5's 30 kHz: Timer 10 clock 180 MHz, PSC = 0, ARR = 5999.
-Automatic return-to-HOME and encoder control are not implemented by this pin
-update. PC10/PC11 are reserved for the encoder shown in the image.
+Forward drive moves from START to END. The 180-degree sweep is 106 encoder
+counts in 45 seconds. PC10/PC11 measure travel. Motor PWM is 30 kHz on PF6,
+limited to 5% in either direction. Before reversing, the motor coasts for
+250 ms. Reverse travel is 106 counts in 10 seconds (18 degrees/second).
+Homing stops when PC8 is blocked. A stalled encoder, wrong direction
+or missed HOME ends the return with a motor fault. Serial x stops both directions.
 
 The speaker output is pending. The external start button uses PF15 / D2.
 Its normally open switch closes to ground when pressed. The GPIO pull-up
@@ -142,9 +143,8 @@ Sensor audit against the downloaded Team#3 BOM:
 - BOM row 27's VL53L4CD is unused. Do not add I2C or a sensor library.
 - BOM row 26 names GP2Y0A21YK0F; the sensors described/calibrated by the user
   were marked 2Y0A02. Use the measured calibration already in config_sensor.h.
-- Lever potentiometer and two EE-SX1042 motor sensors are in the code. HOME
-  is read on PC8 and recorded; END on PC9 ends play. Both read 1 when blocked. Motor pins/PWM
-  are implemented; running power and homing still need hardware setup.
+- The lever potentiometer and two EE-SX1042 clock sensors are connected.
+  PC8 is START and PC9 is END. Both read 1 when blocked.
 - PD12 measures tach pulse periods for speed feedback.
 The firmware uses the existing register drivers and links without added libraries.
 
@@ -162,12 +162,6 @@ pulse period and calculates RPM = 60,000,000 / (2 * period in microseconds).
 A stale pulse train reports zero RPM.
 The interrupt setup follows the GPIO EXTI pattern from Lecture 11 and Lab 4:
 SYSCFG selects PD12; EXTI selects rising edges; NVIC enables EXTI15_10.
-
-Target selection uses the timer value plus raw hand and lever ADC readings.
-For the first round, modulo 3 selects any target LED. Later rounds use modulo 2
-to choose between the other two LEDs, skipping the current LED. Consecutive
-targets cannot repeat, but an earlier target can return after another LED.
-This is simple input/timing-based selection and uses no random-number library.
 
 Non-blocking execution
 

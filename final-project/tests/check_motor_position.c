@@ -1,10 +1,14 @@
 #define _GNU_SOURCE
 #include <assert.h>
+#include "game_config.h"
 #include <stdio.h>
 #include <sys/mman.h>
 #define main positionBenchMain
 #include "motor_position_test.c"
 #undef main
+#include "../hardware-edited/stm32f446xx_interruptcontroller_mort.c"
+
+uint32_t readTimer2(void) { return 0; }
 
 static int32_t appliedPower;
 static uint32_t ahbClock, apbClock;
@@ -14,7 +18,7 @@ void RCC_APB2PeriphClockCmd(uint32_t bits, FunctionalState_mort s) { assert(s ==
 void writeMotorPower(int32_t power)
 {
     appliedPower = power;
-    assert(power >= 0 && power <= POSITION_MAX_POWER);
+    assert(power >= -POSITION_MAX_POWER && power <= POSITION_MAX_POWER);
 }
 
 static void resetTest(void)
@@ -50,6 +54,46 @@ static void calibrate(int32_t counts)
     encoderCount = 0;
 }
 
+static void checkGameArm(void)
+{
+    uint32_t start = UINT32_MAX - 500000U;
+    for(int sign = -1; sign <= 1; sign += 2)
+    {
+        encoderCount = 0;
+        startClockArm(start);
+        for(uint32_t t = MOTOR_POSITION_INTERVAL_US; t < GAME_DURATION_US; t += MOTOR_POSITION_INTERVAL_US)
+        {
+            encoderCount = sign * (int32_t)((uint64_t)t * MOTOR_TRAVEL_COUNTS / GAME_DURATION_US);
+            assert(updateClockArm(start + t));
+            assert(appliedPower >= 0);
+        }
+        assert(updateClockArm(start + GAME_DURATION_US) && appliedPower == 0);
+        uint32_t finish = start + GAME_DURATION_US;
+        homeClockArm(finish);
+        assert(updateClockArm(finish + MOTOR_REVERSE_PAUSE_US - 1) && appliedPower == 0);
+        uint32_t reverse = finish + MOTOR_REVERSE_PAUSE_US;
+        assert(updateClockArm(reverse) && appliedPower == 0);
+        assert(updateClockArm(reverse + 100000U) && appliedPower < 0);
+        // At 1 second the reverse target is 10.6 counts. It should keep
+        // driving from 5 counts, then coast when ahead at 12 counts.
+        encoderCount -= 5 * sign;
+        assert(updateClockArm(reverse + 990000U));
+        assert(updateClockArm(reverse + 1000000U) && appliedPower < 0);
+        encoderCount -= 7 * sign;
+        assert(updateClockArm(reverse + 1010000U) && appliedPower == 0);
+        stopClockArm();
+        assert(updateClockArm(reverse + 1100000U) && appliedPower == 0);
+
+        // Homing after reset, with a stalled encoder and no HOME signal.
+        homeClockArm(start);
+        assert(updateClockArm(start + MOTOR_REVERSE_PAUSE_US));
+        assert(updateClockArm(start + MOTOR_REVERSE_PAUSE_US + 100000U) && appliedPower < 0);
+        assert(!updateClockArm(start + MOTOR_REVERSE_PAUSE_US + 100000U + MOTOR_STALL_TIMEOUT_US));
+        assert(appliedPower == 0);
+    }
+    puts("PASS: game forward deadline, coast before reverse, reverse duty, HOME stop and encoder stall.");
+}
+
 int main(void)
 {
     assert(calibrated == 1 && travelCounts == 106 && encoderDirection == 0);
@@ -65,7 +109,7 @@ int main(void)
     REG(0x40020810) = 0;
     REG(0x40013810) = old;
     REG(0x40013C00) = 0;
-    initEncoder();
+    initMotorEncoder();
     assert(ahbClock == RCC_AHB1Periph_GPIOC && apbClock == RCC_APB2Periph_SYSCFG);
     assert(REG(0x40020800) == (old & ~0xF00000U));
     assert(REG(0x4002080C) == (old & ~0xF00000U));
@@ -74,14 +118,20 @@ int main(void)
     assert(REG(0xE000E104) == 0x100);
     REG(0x40020810) = 0x400; REG(0x40013C14) = 0x400;
     EXTI15_10_IRQHandler();
-    assert(encoderCount == 1 && readEncoderPins() == 1);
+    assert(encoderCount == 1 && readMotorEncoderPins() == 1);
     REG(0x40020810) = 0xC00; REG(0x40013C14) = 0x800;
     EXTI15_10_IRQHandler();
-    assert(encoderCount == 2 && readEncoderPins() == 3);
+    assert(encoderCount == 2 && readMotorEncoderPins() == 3);
     REG(0x40013C14) = 0x1000;
     EXTI15_10_IRQHandler();
     assert(encoderCount == 2 && REG(0x40013C14) == 0x1000);
+    initFanTachInterrupt();
+    REG(0x40020810) = 0x800;
+    REG(0x40013C14) = 0x1800; // Encoder B and fan tach pending in the same interrupt.
+    EXTI15_10_IRQHandler();
+    assert(encoderCount == 3 && readFanTachPulses() == 1);
     puts("PASS: PC10/PC11 input configuration, EXTI port routing, interrupt count and unrelated pin preservation.");
+    checkGameArm();
     for(uint32_t profile = 1; profile <= 5; profile++)
     {
         resetTest();

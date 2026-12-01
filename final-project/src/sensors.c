@@ -181,51 +181,26 @@ uint32_t readLeverSensor(void)
 
 uint32_t calculateSharpDistanceCm(uint32_t reading)
 {
-    // Hand calibration assumes the hand is physically at least 20 cm away.
-    if(reading < SHARP_ADC_MIN || reading > SHARP_ADC_MAX)
-    {
-        return 0;
-    }
-    if(reading >= SHARP_ADC_20_CM)
-    {
-        return 20;
-    }
+    static const struct { uint32_t cm, adc; } points[] = {
+        {20, SHARP_ADC_20_CM}, {26, SHARP_ADC_26_CM}, {30, SHARP_ADC_30_CM},
+        {40, SHARP_ADC_40_CM}, {45, SHARP_ADC_45_CM}, {50, SHARP_ADC_50_CM},
+        {55, SHARP_ADC_55_CM}, {60, SHARP_ADC_60_CM}, {65, SHARP_ADC_65_CM},
+        {70, SHARP_ADC_70_CM}
+    };
+    if(reading < SHARP_ADC_MIN || reading > SHARP_ADC_MAX) return 0;
+    if(reading >= points[0].adc) return points[0].cm;
 
-    // Interpolate between the two surrounding measured points, using whole cm.
-    // Distance = near distance + ADC drop * distance span / ADC span.
-    if(reading >= SHARP_ADC_30_CM)
+    // Interpolate between the two nearest measurements, rounding to whole cm.
+    for(uint32_t i = 1; i < sizeof(points) / sizeof(points[0]); i++)
     {
-        return 20 + (SHARP_ADC_20_CM - reading) * 10 / (SHARP_ADC_20_CM - SHARP_ADC_30_CM);
+        if(reading >= points[i].adc)
+        {
+            uint32_t adcSpan = points[i - 1].adc - points[i].adc;
+            uint32_t cmSpan = points[i].cm - points[i - 1].cm;
+            return points[i - 1].cm + ((points[i - 1].adc - reading) * cmSpan + adcSpan / 2) / adcSpan;
+        }
     }
-    if(reading >= SHARP_ADC_40_CM)
-    {
-        return 30 + (SHARP_ADC_30_CM - reading) * 10 / (SHARP_ADC_30_CM - SHARP_ADC_40_CM);
-    }
-    if(reading >= SHARP_ADC_45_CM)
-    {
-        return 40 + (SHARP_ADC_40_CM - reading) * 5 / (SHARP_ADC_40_CM - SHARP_ADC_45_CM);
-    }
-    if(reading >= SHARP_ADC_50_CM)
-    {
-        return 45 + (SHARP_ADC_45_CM - reading) * 5 / (SHARP_ADC_45_CM - SHARP_ADC_50_CM);
-    }
-    if(reading >= SHARP_ADC_55_CM)
-    {
-        return 50 + (SHARP_ADC_50_CM - reading) * 5 / (SHARP_ADC_50_CM - SHARP_ADC_55_CM);
-    }
-    if(reading >= SHARP_ADC_60_CM)
-    {
-        return 55 + (SHARP_ADC_55_CM - reading) * 5 / (SHARP_ADC_55_CM - SHARP_ADC_60_CM);
-    }
-    if(reading >= SHARP_ADC_65_CM)
-    {
-        return 60 + (SHARP_ADC_60_CM - reading) * 5 / (SHARP_ADC_60_CM - SHARP_ADC_65_CM);
-    }
-    if(reading >= SHARP_ADC_70_CM)
-    {
-        return 65 + (SHARP_ADC_65_CM - reading) * 5 / (SHARP_ADC_65_CM - SHARP_ADC_70_CM);
-    }
-    return 70; // Include the low end of the measured 70 cm reading range.
+    return SHARP_MAX_DISTANCE_CM;
 }
 
 

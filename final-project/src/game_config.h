@@ -5,7 +5,7 @@
 
 // Game rules. Each round always uses the full reposition and holding periods.
 #ifndef TARGET_ROUND_COUNT
-#define TARGET_ROUND_COUNT 5U
+#define TARGET_ROUND_COUNT 3U
 #endif
 #ifndef TARGET_REPOSITION_US
 #define TARGET_REPOSITION_US 12000000U
@@ -16,6 +16,15 @@
 #ifndef TARGET_REQUIRED_PERCENT
 #define TARGET_REQUIRED_PERCENT 80U
 #endif
+
+#ifndef CAPTURES_TO_WIN
+#define CAPTURES_TO_WIN 2U
+#endif
+#if CAPTURES_TO_WIN < 1 || CAPTURES_TO_WIN > TARGET_ROUND_COUNT
+#error "The winning score must be reachable in the configured number of rounds."
+#endif
+
+#define GAME_DURATION_US (TARGET_ROUND_COUNT * (TARGET_REPOSITION_US + TARGET_HOLD_US))
 
 // Measured DOWN from the top SHARP sensor to the ball at each LED.
 // LED1 = top (nearest sensor), LED2 = middle, LED3 = bottom (farthest sensor).
@@ -45,8 +54,8 @@
 #define PRINT_SENSOR_DEBUG 1
 
 
-#if TARGET_ROUND_COUNT == 0 || TARGET_REPOSITION_US == 0 || TARGET_HOLD_US == 0
-#error "Round count and target periods must be greater than zero."
+#if TARGET_ROUND_COUNT == 0 || TARGET_ROUND_COUNT > 3 || TARGET_REPOSITION_US == 0 || TARGET_HOLD_US == 0
+#error "Select 1 to 3 rounds and positive target periods."
 #endif
 #if TARGET_REQUIRED_PERCENT > 100 || PUMPS_PER_AIR_LED == 0
 #error "Check the holding percentage and pumps per air LED."

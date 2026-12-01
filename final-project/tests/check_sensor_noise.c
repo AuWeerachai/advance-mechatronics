@@ -16,6 +16,11 @@ static uint32_t now, fanDuty, motorHome, motorEnd;
 static volatile uint16_t * adc;
 
 // Simulate peripheral inputs/time; use the real sensors, calibration and game code.
+void initMotorEncoder(void) {}
+void startClockArm(uint32_t now) { (void)now; writeMotorPower(0); }
+void homeClockArm(uint32_t now) { (void)now; writeMotorPower(0); }
+void stopClockArm(void) { writeMotorPower(0); }
+uint32_t updateClockArm(uint32_t now) { (void)now; return 1; }
 void initTimer2(void) {}
 uint32_t readTimer2(void) { return now; }
 void initUSART3(void) {}
@@ -118,17 +123,17 @@ int main(void)
     resetGame();
     advance(TARGET_REPOSITION_US - 10000);
     adc[0] = 4095; advance(10000);
-    assert(readGameStatus()->result==FAILED_REPOSITION);
-    puts("BALL_DEADLINE_GLITCH: out-of-range ADC at the deadline fails repositioning.");
+    assert(readCycleState() == HOLDING && readTargetCurrent()->timeInRange == 0);
+    puts("BALL_DEADLINE_GLITCH: holding starts with no credit for the out-of-range sample.");
 
     resetGame(); advance(TARGET_REPOSITION_US - (BALL_ADC_FILTER_SAMPLES + BALL_TARGET_CONFIRM_SAMPLES) * SENSOR_CHECK_INTERVAL_US);
     adc[0]=4095; advance((BALL_ADC_FILTER_SAMPLES + BALL_TARGET_CONFIRM_SAMPLES) * SENSOR_CHECK_INTERVAL_US);
-    assert(readGameStatus()->result==FAILED_REPOSITION);
-    puts("BALL_DEADLINE_OUTSIDE: confirmed outside samples before the deadline fail repositioning.");
+    assert(readCycleState() == HOLDING && readTargetCurrent()->timeInRange == 0);
+    puts("BALL_DEADLINE_OUTSIDE: holding starts outside the target.");
 
     resetGame(); adc[0]=0; advance(TARGET_REPOSITION_US - 10000);
     adc[0]=rawAt(readTargetCurrent()->distance); advance(10000);
-    assert(readGameStatus()->result==FAILED_REPOSITION);
+    assert(readCycleState() == HOLDING && readTargetCurrent()->timeInRange == 0);
     puts("BALL_DEADLINE_ENTRY: a single inside reading at the deadline is not confirmed.");
 
     resetGame(); enterHolding();
@@ -198,10 +203,10 @@ int main(void)
         adc[1] = (uint16_t)(SHARP_ADC_45_CM + noise[noiseIndex % 7]);
         noiseIndex++;
         advance(10000);
-        assert(now <= 41000000);
+        assert(now <= GAME_DURATION_US + 100000U);
     }
     assert(readGameStatus()->result == WON);
-    puts("SMALL_RAW_NOISE: all 5 rounds pass with +/-15 raw ADC counts around the configured calibration points.");
+    puts("SMALL_RAW_NOISE: all rounds pass with +/-15 raw ADC counts around the configured calibration points.");
 
     // Software cannot distinguish a stuck valid value from a stationary ball.
     resetGame(); enterHolding(); advance(TARGET_HOLD_US);
@@ -213,7 +218,7 @@ int main(void)
     now += 100000; // No event checks during the simulated stall.
     adc[0] = rawAt(readTargetCurrent()->distance); settle();
     printf("LATE_DEADLINE_CHECK: checked 80 ms late; holding_started=%u.\n", readCycleState() == HOLDING);
-    assert(readGameStatus()->result == FAILED_REPOSITION);
+    assert(readGameState() == PLAYING && readTargetCurrent()->timeInRange == 0);
 
     const uint32_t lateness[] = {0, BALL_SAMPLE_MAX_GAP_US, BALL_SAMPLE_MAX_GAP_US + 1, 80000};
     for(uint32_t wrap = 0; wrap < 2; wrap++)
@@ -223,9 +228,9 @@ int main(void)
             resetGameAt(wrap ? UINT32_MAX - 2000000U : 0);
             advance(TARGET_REPOSITION_US - 10000);
             now += 10000 + lateness[i]; settle();
-            assert((readCycleState() == HOLDING) == (lateness[i] + 10000 <= BALL_SAMPLE_MAX_GAP_US));
+            assert(readCycleState() == HOLDING);
             if(lateness[i] + 10000 > BALL_SAMPLE_MAX_GAP_US)
-                assert(readGameStatus()->result == FAILED_REPOSITION);
+                assert(readGameState() == PLAYING && readTargetCurrent()->timeInRange == 0);
         }
     }
     puts("DEADLINE_DELAY_LIMIT: sampling gaps above 20 ms require fresh confirmation, including timer wrap.");
@@ -262,6 +267,6 @@ int main(void)
 
     resetGame();
     motorEnd = 1; settle(); motorEnd = 0; settle();
-    assert(readGameStatus()->result == FAILED_TIME);
-    puts("MOTOR_END_GLITCH: one observed HIGH ends the game.");
+    assert(readGameStatus()->result == IN_PROGRESS);
+    puts("MOTOR_END_GLITCH: an END edge stops only the arm.");
 }

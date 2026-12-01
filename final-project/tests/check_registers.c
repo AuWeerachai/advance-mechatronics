@@ -9,6 +9,7 @@
 #include "stm32f446xx_dma_controller_mort.h"
 #include "stm32f446xx_timer_mort.h"
 #include "sensors.h"
+#include "ball_height_control.h"
 #include "motor.h"
 #include "fan_control.h"
 #include "config_output.h"
@@ -24,24 +25,24 @@ static uint16_t readings[3];
 
 int main(void)
 {
-    assert(readStartButton() == 0); // No assigned GPIO: the physical input is disabled.
     assert(calculateSharpDistanceCm(3175)==20);
+    assert(calculateSharpDistanceCm(2585)==26);
     assert(calculateSharpDistanceCm(2435)==30);
-    assert(calculateSharpDistanceCm(1825)==40);
+    assert(calculateSharpDistanceCm(1830)==40);
     assert(calculateSharpDistanceCm(1780)==45);
     assert(calculateSharpDistanceCm(1520)==50);
-    assert(calculateSharpDistanceCm(1360)==55);
+    assert(calculateSharpDistanceCm(1320)==55);
     assert(calculateSharpDistanceCm(1250)==60);
     assert(calculateSharpDistanceCm(1180)==65);
     assert(calculateSharpDistanceCm(1140)==70);
-    assert(calculateSharpDistanceCm(2805)==25);
+    assert(calculateSharpDistanceCm(2805)==24);
     assert(calculateSharpDistanceCm(2130)==35);
-    assert(calculateSharpDistanceCm(1802)==42);
-    assert(calculateSharpDistanceCm(1650)==47);
+    assert(calculateSharpDistanceCm(1802)==43);
+    assert(calculateSharpDistanceCm(1650)==48);
     assert(calculateSharpDistanceCm(1440)==52);
-    assert(calculateSharpDistanceCm(1305)==57);
-    assert(calculateSharpDistanceCm(1215)==62);
-    assert(calculateSharpDistanceCm(1160)==67);
+    assert(calculateSharpDistanceCm(1305)==56);
+    assert(calculateSharpDistanceCm(1215)==63);
+    assert(calculateSharpDistanceCm(1160)==68);
     assert(calculateSharpDistanceCm(1130)==70 && calculateSharpDistanceCm(3200)==20);
     assert(calculateSharpDistanceCm(1129)==0 && calculateSharpDistanceCm(3201)==0);
     assert(calculateSharpDistanceCm(0)==0 && calculateSharpDistanceCm(4095)==0);
@@ -51,7 +52,13 @@ int main(void)
         assert(distance>=20 && distance<=70);
         assert(calculateSharpDistanceCm(reading+1)<=distance);
     }
-    puts("PASS: shared Sharp calibration points, interpolation, limits and monotonic response.");
+    assert(handToBallDistanceMm(calculateSharpDistanceCm(2585)) == 565);
+    assert(handToBallDistanceMm(calculateSharpDistanceCm(1830)) == 400);
+    assert(handToBallDistanceMm(calculateSharpDistanceCm(1320)) == 239);
+    assert(handToBallDistanceMm(33) == 482 && handToBallDistanceMm(50) == 293);
+    assert(handToBallDistanceMm(20) == 685 && handToBallDistanceMm(64) == 175);
+    assert(handToBallDistanceMm(19) == 0 && handToBallDistanceMm(65) == 0);
+    puts("PASS: hand ADC calibration, all three ball commands, interpolation and limits.");
     assert(calculateBallDistanceMm(3295)==175);
     assert(calculateBallDistanceMm(2900)==239);
     assert(calculateBallDistanceMm(2130)==400);
@@ -116,6 +123,8 @@ int main(void)
     REG(0x40000024)=123456;
     assert(readTimer2()==123456);
     initSensors();
+    REG(0x40021410) = 0x8000; // PF15 released HIGH, button inactive.
+    assert(readStartButton() == 0);
     volatile uint16_t * samples = (volatile uint16_t *)(uintptr_t)REG(0x4002641C);
     samples[0]=1234;samples[1]=2345;samples[2]=170;
     assert(readBallSensor()==1234 && readHandSensor()==2345 && readLeverSensor()==170);
@@ -144,7 +153,7 @@ int main(void)
     assert((ahbClock&RCC_AHB1Periph_GPIOB)==0);
     assert(readTimer2()==123456 && REG(0x40000028)==89); // Fan init leaves the timebase alone.
 
-    const uint16_t adc[] = {3175,2435,2008,1825,1780,1520,1393,1392,1360,1250,1180,1140,1130,3200,1129,3201,0,4095};
+    const uint16_t adc[] = {3175,2435,2008,1830,1780,1520,1400,1360,1320,1250,1180,1140,1130,3200,1129,3201,0,4095};
     const uint32_t duty[] = {531,668,765,806,875,944,986,1000,1000,1000,1000,1000,1000,531,0,0,0,0};
     for(uint32_t i=0;i<sizeof(adc)/sizeof(adc[0]);i++)
     {

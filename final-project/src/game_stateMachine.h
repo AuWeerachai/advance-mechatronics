@@ -6,10 +6,11 @@
 enum GameState
 {
     WELCOME,
-    PLAYING
+    PLAYING,
+    HOMING
 };
 
-// Pump progress is separate from the two main game states.
+// Pump progress is separate from the clock arm and game states.
 enum PumpState
 {
     PUMP_WAIT_FOR_MINIMUM,

@@ -24,6 +24,7 @@ C_SOURCES = src/main.c \
 			src/sensors.c \
 			src/ball_calibration.c \
 			src/ball_height_control.c \
+			src/motor_position.c \
 			src/motor.c \
 			src/led.c \
 			src/fan_control.c \
@@ -159,8 +160,8 @@ build/ball_sensor_test.bin: build/ball_sensor_test.elf
 
 build/tests/motor_position_test.o: tests/motor_position_test.h
 
-build/motor_position_test.elf: $(POSITION_TEST_OBJECTS) linker.ld
-	$(CC) $(CFLAGS) $(LDFLAGS) $(POSITION_TEST_OBJECTS) -o $@
+build/motor_position_test.elf: $(POSITION_TEST_OBJECTS) build/src/motor_position.o build/hardware-edited/stm32f446xx_interruptcontroller_mort.o linker.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) $(filter %.o,$^) -o $@
 
 build/motor_position_test.bin: build/motor_position_test.elf
 	$(OBJCOPY) -O binary $< $@

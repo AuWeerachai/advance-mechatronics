@@ -15,6 +15,9 @@
 static uint32_t now, gpioInit, clockInit, events, lastRPM;
 static uint32_t acceptEvent = 1, pulseDuringPost;
 
+void RCC_AHB1PeriphClockCmd(uint32_t bits, FunctionalState_mort state) { (void)bits; (void)state; }
+void initStartButtonPin(void) {}
+uint32_t startButtonPinPressed(void) { return 0; }
 void initGpioA3AsAnalog(void) {}
 void initGpioF4AsAnalog(void) {}
 void initGpioF5AsAnalog(void) {}

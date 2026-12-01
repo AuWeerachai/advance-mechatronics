@@ -15,11 +15,12 @@
 #define SHARP_MIN_DISTANCE_CM 20U
 #define SHARP_MAX_DISTANCE_CM 70U
 #define SHARP_ADC_20_CM ((uint32_t)3175)
+#define SHARP_ADC_26_CM ((uint32_t)2585)
 #define SHARP_ADC_30_CM ((uint32_t)2435)
-#define SHARP_ADC_40_CM ((uint32_t)1825)
+#define SHARP_ADC_40_CM ((uint32_t)1830)
 #define SHARP_ADC_45_CM ((uint32_t)1780)
 #define SHARP_ADC_50_CM ((uint32_t)1520)
-#define SHARP_ADC_55_CM ((uint32_t)1360)
+#define SHARP_ADC_55_CM ((uint32_t)1320)
 #define SHARP_ADC_60_CM ((uint32_t)1250)
 #define SHARP_ADC_65_CM ((uint32_t)1180)
 #define SHARP_ADC_70_CM ((uint32_t)1140)

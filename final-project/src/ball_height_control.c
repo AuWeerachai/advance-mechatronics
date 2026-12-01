@@ -24,10 +24,26 @@ static float limit(float value, float minimum, float maximum)
 
 uint32_t handToBallDistanceMm(uint32_t handCm)
 {
+    static const struct { uint32_t handCm, ballMm; } points[] = {
+        {HAND_BOTTOM_CM, BALL_BOTTOM_COMMAND_MM},
+        {HAND_AT_BOTTOM_LED_CM, BALL_BOTTOM_DISTANCE_MM},
+        {HAND_AT_MIDDLE_LED_CM, BALL_MIDDLE_DISTANCE_MM},
+        {HAND_AT_TOP_LED_CM, BALL_TOP_DISTANCE_MM},
+        {HAND_TOP_CM, BALL_TOP_COMMAND_MM}
+    };
     if(handCm < HAND_BOTTOM_CM || handCm > HAND_TOP_CM) return 0;
-    uint32_t span = HAND_TOP_CM - HAND_BOTTOM_CM;
-    return BALL_BOTTOM_COMMAND_MM - ((handCm - HAND_BOTTOM_CM) *
-           (BALL_BOTTOM_COMMAND_MM - BALL_TOP_COMMAND_MM) + span / 2) / span;
+
+    for(uint32_t i = 1; i < sizeof(points) / sizeof(points[0]); i++)
+    {
+        if(handCm <= points[i].handCm)
+        {
+            uint32_t handSpan = points[i].handCm - points[i - 1].handCm;
+            uint32_t ballSpan = points[i - 1].ballMm - points[i].ballMm;
+            uint32_t handRise = handCm - points[i - 1].handCm;
+            return points[i - 1].ballMm - (handRise * ballSpan + handSpan / 2) / handSpan;
+        }
+    }
+    return 0;
 }
 
 void skipBallHeightSample(uint32_t now)

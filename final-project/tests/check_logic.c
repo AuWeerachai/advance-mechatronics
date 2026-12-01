@@ -23,6 +23,12 @@ static uint32_t roundStart, txReady, buttonReading, buttonReadCount;
 static char output[65536];
 static size_t outputLength;
 
+static uint32_t homeRequests;
+void initMotorEncoder(void) {}
+void startClockArm(uint32_t now) { (void)now; writeMotorPower(0); }
+void homeClockArm(uint32_t now) { (void)now; homeRequests++; writeMotorPower(0); }
+void stopClockArm(void) { writeMotorPower(0); }
+uint32_t updateClockArm(uint32_t now) { (void)now; return 1; }
 void initTimer2(void) { assert(initialization == 0); initialization = 1; }
 void initUSART3(void) { assert(initialization == 1); initialization = 2; }
 void initFan(void) { assert(initialization == 2); initialization = 3; fanCommand = 0; }
@@ -135,7 +141,7 @@ static void simulateGameStart(uint32_t distance)
     advance(1);
     assert(readGameState() == PLAYING);
     assert(readGameStatus()->airLevel == AIR_AT_START);
-    assert(airLEDCount == AIR_AT_START / AIR_PER_LED && motorPower == MOTOR_PLAY_POWER);
+    assert(airLEDCount == AIR_AT_START / AIR_PER_LED && motorPower == 0);
     roundStart = testTime;
 }
 
@@ -183,10 +189,102 @@ static void enterHolding(void)
     assert(readTargetCurrent()->holdingStartTime == readTargetCurrent()->repositionStartTime + TARGET_REPOSITION_US);
 }
 
-int main(void)
+static void checkGameHoming(void)
+{
+    reset(0);
+    startReading = 0;
+    settle();
+    uint32_t requests = homeRequests;
+    queEvent(START_BUTTON_PRESSED, 0); settle();
+    assert(readGameState() == HOMING && homeRequests == requests + 1);
+    command('x');
+    assert(readGameState() == WELCOME && readGameStatus()->result == STOPPED);
+    advance(100000);
+    assert(homeRequests == requests + 1);
+
+    queEvent(START_BUTTON_PRESSED, 0); settle();
+    assert(readGameState() == HOMING);
+    startReading = 1; settle();
+    assert(readGameState() == WELCOME && motorPower == 0);
+    simulateGameStart(0);
+    startReading = 0; settle();
+    const enum TargetLED order[] = {targetLED_2, targetLED_1, targetLED_3};
+    for(uint32_t i = 0; i < TARGET_ROUND_COUNT; i++)
+    {
+        assert(readTargetCurrent()->activeLED == order[i]);
+        enterHolding();
+        runFor(TARGET_HOLD_US - 1);
+        if(i == TARGET_ROUND_COUNT - 1) endReading = 1;
+        advance(1);
+    }
+    assert(testTime - roundStart == GAME_DURATION_US);
+    assert(readGameState() == HOMING && readGameStatus()->result == WON);
+    endReading = 0; settle();
+    startReading = 1; settle();
+    assert(readGameState() == WELCOME && readGameStatus()->result == WON);
+
+    // A motor fault during the return must preserve the final score.
+    reset(0); simulateGameStart(0); startReading = 0; ballReading = 0;
+    runFor(GAME_DURATION_US);
+    assert(readGameState() == HOMING && readGameStatus()->result == LOST);
+    queEvent(MOTOR_FAULT, 0); settle();
+    assert(readGameState() == WELCOME && readGameStatus()->result == LOST);
+    assert(readGameStatus()->motorFault);
+}
+
+static void checkCaptureScores(void)
+{
+    const enum TargetLED order[] = {targetLED_2, targetLED_1, targetLED_3};
+    for(uint32_t mask = 0; mask < (1U << TARGET_ROUND_COUNT); mask++)
+    {
+        reset(UINT32_MAX - 200000U); simulateGameStart(0);
+        uint32_t captured = 0;
+        for(uint32_t i = 0; i < TARGET_ROUND_COUNT; i++)
+        {
+            assert(readTargetCurrent()->activeLED == order[i]);
+            ballReading = 0;
+            runFor(TARGET_REPOSITION_US);
+            assert(readCycleState() == HOLDING);
+            if(mask & (1U << i))
+            {
+                // Enter after holding starts; at least 80% remains.
+                ballReading = readTargetCurrent()->distance;
+                captured++;
+            }
+            if(i == 0) { endReading = 1; settle(); }
+            runFor(TARGET_HOLD_US - 1);
+            assert(readGameStatus()->result == IN_PROGRESS);
+            advance(1);
+            assert(readTargetCurrent()->roundsPassed == captured);
+        }
+        assert(testTime - roundStart == GAME_DURATION_US);
+        assert(readGameStatus()->result == (captured >= CAPTURES_TO_WIN ? WON : LOST));
+    }
+    puts("PASS: every capture/miss sequence, exact final deadline, late entry and early arm END.");
+}
+
+static void checkFanStatus(void)
+{
+    reset(0); handReading = 40; runFor(500000);
+    assert(strstr(output, "Hand: 40 cm") && strstr(output, "Ball: 40.0 cm"));
+    simulateGameStart(40); ballReading = 57; runFor(500000);
+    assert(strstr(output, "Hand: 40 cm | Ball request: 40.0 cm | Fan request: 3500 RPM"));
+    assert(readGameStatus()->requestedBallMm == 400 && fanCommand > 0);
+    queEvent(FAN_RPM_READY, 3500); settle(); runFor(500000);
+    assert(readFanTargetRPM() > 3500);
+    handReading = 0; runFor(500000);
+    assert(strstr(output, "Hand: out of range | Ball request: off | Fan request: 0 RPM") && fanCommand == 0);
+    puts("PASS: cm status in both states, valid hand drives fan, hand removal stops it.");
+}
+
+int main(int argc, char **argv)
 {
     assert(mmap((void *)0x40004000, 0x2000, PROT_READ | PROT_WRITE,
                 MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) != MAP_FAILED);
+    checkGameHoming();
+    checkCaptureScores();
+    checkFanStatus();
+    if(argc == 2 && strcmp(argv[1], "--clock-arm") == 0) return 0;
     reset(0);
     // Stable hand input never starts a game. Button bounce restarts its timer.
     handReading = 45; advance(200000);
@@ -237,18 +335,16 @@ int main(void)
     assert(readCycleState() == REPOSITIONING);
     ballReading = 0;
     advance(SENSOR_CHECK_INTERVAL_US);
-    assert(readGameState() == WELCOME && fanCommand == 0);
-    assert(motorPower == 0 && airLEDCount == 0);
-    assert(readGameStatus()->result == FAILED_REPOSITION);
-    runFor(200000); assert(readGameState() == WELCOME); // Held button cannot restart.
-    puts("PASS: button start, full reposition period and immediate failure outside range at its deadline.");
+    assert(readGameState() == PLAYING && readCycleState() == HOLDING);
+    runFor(TARGET_HOLD_US);
+    assert(readTargetCurrent()->roundNumber == 2 && readTargetCurrent()->roundsPassed == 0);
 
     reset(0); simulateGameStart(45); enterHolding();
     ballReading = 0; advance(SENSOR_CHECK_INTERVAL_US);
     runFor(TARGET_HOLD_US - SENSOR_CHECK_INTERVAL_US - 1);
     assert(readCycleState() == HOLDING);
     advance(1);
-    assert(readGameState() == WELCOME && readGameStatus()->result == FAILED_HOLD && fanCommand == 0);
+    assert(readGameState() == PLAYING && readTargetCurrent()->roundNumber == 2 && readTargetCurrent()->roundsPassed == 0);
     puts("PASS: holding uses its entire period and insufficient in-range time fails.");
 
     // Exactly 80% in two visits must pass through the real event/framework path.
@@ -331,18 +427,17 @@ int main(void)
 
     reset(0); simulateGameStart(45);
     endReading = 1; settle();
-    assert(readGameState() == WELCOME && fanCommand == 0 && readGameStatus()->result == FAILED_TIME);
-    command('h'); assert(readGameState() == WELCOME);
+    assert(readGameState() == PLAYING && readGameStatus()->result == IN_PROGRESS);
+    command('h'); assert(readGameState() == PLAYING);
     endReading = 0; settle();
-    simulateGameStart(45);
     command('p'); assert(readGameStatus()->pumpCount == 1U % PUMPS_PER_AIR_LED);
     command('x'); assert(readGameState() == WELCOME && readGameStatus()->result == STOPPED);
-    simulateGameStart(45); command('t'); assert(readGameStatus()->result == FAILED_TIME);
+    simulateGameStart(45); command('t'); assert(readGameState() == PLAYING);
     puts("PASS: physical END interlock and serial start, pump, stop and timeout events.");
 
     reset(0); simulateGameStart(45); txReady = 0; UART_SR = 0;
-    ballReading = 0; runFor(TARGET_REPOSITION_US);
-    assert(readGameState() == WELCOME && fanCommand == 0);
+    ballReading = 0; runFor(GAME_DURATION_US);
+    assert(readGameState() == WELCOME && readGameStatus()->result == LOST && fanCommand == 0);
     assert(motorPower == 0 && airLEDCount == 0);
     txReady = 1; settle();
     reset(0); simulateGameStart(45);

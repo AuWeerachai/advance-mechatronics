@@ -3,6 +3,9 @@
 
 #include "stm32f446xx_mort.h"
 
+void initMotorEncoder(void);
+uint32_t readMotorEncoderPins(void);
+int32_t readMotorEncoder(void);
 void initFanTachInterrupt(void);
 uint32_t readFanTachPulses(void);
 uint32_t readFanTachPeriodUs(void);

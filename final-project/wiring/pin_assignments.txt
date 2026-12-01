@@ -35,8 +35,8 @@ Motor 2A              PD2           CN11 pin 4       Digital output
 Motor enable/PWM      PF6           CN11 pin 9       AF3, Timer 10 channel 1
 Clock START sensor    PC8 / D43     CN8 pin 2        Input, pull-up
 Clock END sensor      PC9 / D44     CN8 pin 4        Input, pull-up
-Encoder A             PC10          CN11 pin 1       Reserved; not used by game
-Encoder B (white)     PC11          CN11 pin 2       Confirmed wire; not used by game
+Encoder A             PC10          CN11 pin 1       Encoder A, both edges
+Encoder B (white)     PC11          CN11 pin 2       Encoder B, both edges
 
 KiCad correction: the original image's PF14/PF15 sensor labels do not match
 actual wiring. START is PC8 and END is PC9: the top two sockets of CN8's
@@ -48,12 +48,8 @@ three-wire set (PF6); pin 2 uses that set's yellow wire (PC12).
 The original motor measured 7.15 Mohm across its disconnected red/black leads.
 A spare measured 12.2 ohm and was confirmed spinning at 50% duty, too fast.
 Positive drive is confirmed START to END. The two sensors are 180 degrees apart.
-Desired full travel is 40000 ms (5 game cycles, 8 seconds each), giving an
-average output-shaft speed of 180 / 40 = 4.5 degrees/second, or 0.75 rpm.
-The user confirmed that the motor has an encoder. Encoder wiring, count
-direction and counts per output revolution still need checking on the spare.
-The white encoder wire is confirmed connected to PC11. PC10 is encoder A
-in the final-project drawing; check both signals with the position bench test.
+The main game requests 106 encoder counts in 45 s over 3 rounds, averaging
+4 degrees/second. Negative power returns the arm to PC8 at 18 degrees/second (180 degrees in 10 s).
 The continuous bench test uses 0.5% duty: m starts and x stops. START and END
 are displayed only; neither stops this test. Elapsed time is since m, not a
 measurement of START-to-END travel in this continuous test.
@@ -102,16 +98,14 @@ and PWM on enable. The motor code uses the same input pattern on the new pins.
 With that driver circuit, 3.3 V control meets its 2.3 V minimum HIGH threshold.
 Motor PWM now matches Lab 5's 30 kHz. Timer 10 uses PSC = 0 and ARR = 5999:
 180,000,000 / (0 + 1) / (5999 + 1) = 30,000 Hz.
-Suitable play speed still needs calibration;
-return-to-HOME is unfinished. MOTOR_PLAY_POWER in src/config_output.h remains
-0 until that setup is done.
 Enable LOW removes drive (coasting), rather than actively braking the arm.
 
 Hardware test result: both clock sensors are confirmed blocked = HIGH.
 Fan PWM and tach response were verified on 2026-11-29. The yellow tach wire
 connects directly to PD12; its internal 3.3 V pull-up is enabled.
 Fan power is external 12 V, with its ground connected to Nucleo ground.
-In the game, hand distance from 20 to 64 cm commands ball distance from 68.5 to 17.5 cm.
+Hand ADC 2585 (26 cm), 1830 (40 cm) and 1320 (55 cm) command the bottom,
+middle and top LEDs respectively. The hand range extends from 20 to 64 cm.
 The PD12 tachometer closes the fan speed loop. PE9 has its full PWM range while any air remains.
 
 Pumping lever and hand Sharp (adjacent male pins on CN12)
@@ -160,7 +154,7 @@ The bench test instead lights the LED matching the ball's current filtered band.
 
 External start button: D2 / PF15, also CN12 pin 60; switch to GND.
 The separate button test passed on hardware with 30 ms debounce, active LOW.
-The game starts from this button in WELCOME when the END sensor is clear.
+Press the button at START with END clear to play. Away from START, the button begins homing.
 
 Pending signal assignments
 - Speaker signal to its amplifier

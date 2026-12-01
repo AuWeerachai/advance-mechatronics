@@ -1,6 +1,7 @@
 #include "stm32f446xx_timer_mort.h"
 #include "sensors.h"
 #include "motor.h"
+#include "stm32f446xx_interruptcontroller_mort.h"
 #include "serial.h"
 #include "game_events.h"
 #include "game_framework.h"
@@ -15,6 +16,7 @@ void initProject(void)
     initFan();
     initMotor();
     initSensors();
+    initMotorEncoder();
     initAirLEDs();
     initTargetLEDs();
 

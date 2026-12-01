@@ -19,6 +19,7 @@ static uint32_t previousMotorHome;
 static uint32_t previousMotorEnd;
 static uint32_t previousSensorTime;
 static uint32_t previousHeightTime;
+static uint32_t previousMotorTime;
 static uint32_t previousStatusTime;
 static uint32_t roundTimerRunning;
 static uint32_t roundTimerStart;
@@ -60,6 +61,7 @@ void initEvents(void)
     previousMotorEnd = 2;
     previousSensorTime = now;
     previousHeightTime = now;
+    previousMotorTime = now;
     previousStatusTime = now;
     roundTimerRunning = 0;
     resetLeverChecker();
@@ -255,6 +257,10 @@ void checkEvents(void)
 
     now = readTimer2();
     checkClockPosition();
+    if(readGameState() != WELCOME && now - previousMotorTime >= MOTOR_POSITION_INTERVAL_US)
+    {
+        if(queEvent(MOTOR_CONTROL_TICK, 0)) previousMotorTime = now;
+    }
     if(readGameState() == WELCOME)
     {
         checkStartButton(now); // Do not read or debounce the button during play.

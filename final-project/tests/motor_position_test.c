@@ -1,30 +1,12 @@
 #include "motor_position_test.h"
 #include "motor.h"
+#include "motor_position.h"
+#include "stm32f446xx_interruptcontroller_mort.h"
 #include "led.h"
 #include "serial.h"
 #include "stm32f446xx_gpio_mort.h"
 #include "stm32f446xx_timer_mort.h"
 #include "stm32f446xx_rcc_mort.h"
-
-// Standalone bench test: this interrupt handler replaces the game handler.
-#define PORTC_MODER_REGISTER (GPIOC_BASE_MORT + 0x00)
-#define PORTC_PUPDR_REGISTER (GPIOC_BASE_MORT + 0x0C)
-#define PORTC_IDR_REGISTER (GPIOC_BASE_MORT + 0x10)
-#define SYSCFG_EXTICR3_REGISTER (SYSCFG_BASE_MORT + 0x10)
-#define EXTI_IMR_REGISTER (EXTI_BASE_MORT + 0x00)
-#define EXTI_RTSR_REGISTER (EXTI_BASE_MORT + 0x08)
-#define EXTI_FTSR_REGISTER (EXTI_BASE_MORT + 0x0C)
-#define EXTI_PR_REGISTER (EXTI_BASE_MORT + 0x14)
-#define NVIC_ISER1_REGISTER ((uint32_t)0xE000E104)
-
-#define PORTC_MODE_ENCODER_MASK ((uint32_t)0x00F00000)
-#define PORTC_PULL_ENCODER_MASK ((uint32_t)0x00F00000)
-#define PORTC_IDR_ENCODER_A_MASK ((uint32_t)0x400)
-#define PORTC_IDR_ENCODER_B_MASK ((uint32_t)0x800)
-#define SYSCFG_EXTICR3_ENCODER_MASK ((uint32_t)0xFF00)
-#define SYSCFG_EXTICR3_ENCODER_PORTC ((uint32_t)0x2200)
-#define EXTI_ENCODER_MASK ((uint32_t)0xC00)
-#define NVIC_ISER1_EXTI15_10_ENABLE ((uint32_t)0x100)
 
 enum PositionTestState
 {
@@ -33,8 +15,6 @@ enum PositionTestState
     MOVING
 };
 
-static volatile int32_t encoderCount;
-static uint32_t previousPins;
 static enum PositionTestState state;
 static int32_t originCount;
 static int32_t travelCounts = POSITION_TRAVEL_COUNTS;
@@ -58,79 +38,6 @@ static float measuredVelocity;
 static float targetPosition;
 static int32_t measuredPosition;
 static const char * status = "Saved travel loaded; place arm at START, then m";
-
-static uint32_t readEncoderPins(void)
-{
-    volatile uint32_t * reg_pointer;
-    reg_pointer = (volatile uint32_t *)PORTC_IDR_REGISTER;
-    return (*reg_pointer & (PORTC_IDR_ENCODER_A_MASK | PORTC_IDR_ENCODER_B_MASK)) / 0x400;
-}
-
-// Lab 5 quadrature sequence: 00, 01, 11, 10, 00 counts forward.
-static void updateEncoderCount(uint32_t pins)
-{
-    if((previousPins == 0 && pins == 1) ||
-       (previousPins == 1 && pins == 3) ||
-       (previousPins == 3 && pins == 2) ||
-       (previousPins == 2 && pins == 0))
-    {
-        encoderCount = encoderCount + 1;
-    }
-    else if((previousPins == 0 && pins == 2) ||
-            (previousPins == 2 && pins == 3) ||
-            (previousPins == 3 && pins == 1) ||
-            (previousPins == 1 && pins == 0))
-    {
-        encoderCount = encoderCount - 1;
-    }
-    previousPins = pins;
-}
-
-static void initEncoder(void)
-{
-    volatile uint32_t * reg_pointer;
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOC, ENABLE);
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_SYSCFG, ENABLE);
-
-    reg_pointer = (volatile uint32_t *)EXTI_IMR_REGISTER;
-    *reg_pointer = *reg_pointer & ~EXTI_ENCODER_MASK;
-
-    // PC10 = encoder A, PC11 = encoder B. The level shifter supplies 3.3 V signals.
-    reg_pointer = (volatile uint32_t *)PORTC_MODER_REGISTER;
-    *reg_pointer = *reg_pointer & ~PORTC_MODE_ENCODER_MASK;
-    reg_pointer = (volatile uint32_t *)PORTC_PUPDR_REGISTER;
-    *reg_pointer = *reg_pointer & ~PORTC_PULL_ENCODER_MASK;
-    reg_pointer = (volatile uint32_t *)SYSCFG_EXTICR3_REGISTER;
-    *reg_pointer = *reg_pointer & ~SYSCFG_EXTICR3_ENCODER_MASK;
-    *reg_pointer = *reg_pointer | SYSCFG_EXTICR3_ENCODER_PORTC;
-
-    // Count both edges of both encoder signals, as in Lab 5.
-    reg_pointer = (volatile uint32_t *)EXTI_RTSR_REGISTER;
-    *reg_pointer = *reg_pointer | EXTI_ENCODER_MASK;
-    reg_pointer = (volatile uint32_t *)EXTI_FTSR_REGISTER;
-    *reg_pointer = *reg_pointer | EXTI_ENCODER_MASK;
-    reg_pointer = (volatile uint32_t *)EXTI_PR_REGISTER;
-    *reg_pointer = EXTI_ENCODER_MASK;
-    encoderCount = 0;
-    previousPins = readEncoderPins();
-    reg_pointer = (volatile uint32_t *)EXTI_IMR_REGISTER;
-    *reg_pointer = *reg_pointer | EXTI_ENCODER_MASK;
-    reg_pointer = (volatile uint32_t *)NVIC_ISER1_REGISTER;
-    *reg_pointer = NVIC_ISER1_EXTI15_10_ENABLE;
-}
-
-void EXTI15_10_IRQHandler(void)
-{
-    volatile uint32_t * reg_pointer;
-    uint32_t pending;
-    reg_pointer = (volatile uint32_t *)EXTI_PR_REGISTER;
-    pending = *reg_pointer & EXTI_ENCODER_MASK;
-    if(pending != 0)
-    {
-        *reg_pointer = pending;
-        updateEncoderCount(readEncoderPins());
-    }
-}
 
 static void stopPositionTest(const char * reason)
 {
@@ -190,7 +97,7 @@ static void handlePositionCommand(char command, uint32_t now,
         }
         writeMotorPower(0);
         calibrated = 0;
-        originCount = encoderCount;
+        originCount = readMotorEncoder();
         state = CALIBRATING;
         status = "Motor OFF: move arm by hand from START to END";
     }
@@ -206,7 +113,7 @@ static void handlePositionCommand(char command, uint32_t now,
             status = "Return arm to START before m";
             return;
         }
-        originCount = encoderCount;
+        originCount = readMotorEncoder();
         previousPosition = 0;
         measuredPosition = 0;
         targetPosition = 0.0f;
@@ -227,14 +134,13 @@ static void runPositionTest(uint32_t now, uint32_t startBlocked, uint32_t endBlo
 {
     int32_t position;
     int32_t difference;
-    float target;
     float velocity;
-    float power;
+    int32_t power;
     uint32_t interval;
 
     if(state == CALIBRATING && endBlocked != 0)
     {
-        difference = encoderCount - originCount;
+        difference = readMotorEncoder() - originCount;
         if(startBlocked != 0 ||
            (difference < POSITION_MIN_CALIBRATION_COUNTS && difference > -POSITION_MIN_CALIBRATION_COUNTS))
         {
@@ -257,12 +163,9 @@ static void runPositionTest(uint32_t now, uint32_t startBlocked, uint32_t endBlo
     }
 
     elapsedTime = now - startTime;
-    measuredPosition = (encoderCount - originCount) * encoderDirection;
-    targetPosition = (float)travelCounts;
-    if(elapsedTime < POSITION_TRAVEL_TIME_US)
-    {
-        targetPosition = (float)travelCounts * (float)elapsedTime / (float)POSITION_TRAVEL_TIME_US;
-    }
+    measuredPosition = (readMotorEncoder() - originCount) * encoderDirection;
+    targetPosition = motorTargetCounts(elapsedTime, POSITION_TRAVEL_TIME_US, travelCounts);
+    if(elapsedTime >= POSITION_TRAVEL_TIME_US) targetPosition = (float)travelCounts;
     if(endBlocked != 0)
     {
         stopPositionTest("Reached END; check elapsed time");
@@ -279,7 +182,7 @@ static void runPositionTest(uint32_t now, uint32_t startBlocked, uint32_t endBlo
         return;
     }
     previousControl = now;
-    difference = encoderCount - originCount;
+    difference = readMotorEncoder() - originCount;
     // Positive motor drive was physically confirmed START to END. Only the
     // encoder sign is unknown after reset; learn it from the first movement.
     if(encoderDirection == 0 && difference != 0)
@@ -307,12 +210,7 @@ static void runPositionTest(uint32_t now, uint32_t startBlocked, uint32_t endBlo
         return;
     }
 
-    target = (float)travelCounts;
-    if(elapsedTime < POSITION_TRAVEL_TIME_US)
-    {
-        target = (float)travelCounts * (float)elapsedTime / (float)POSITION_TRAVEL_TIME_US;
-    }
-    else if(position >= travelCounts - POSITION_TOLERANCE_COUNTS)
+    if(elapsedTime >= POSITION_TRAVEL_TIME_US && position >= travelCounts - POSITION_TOLERANCE_COUNTS)
     {
         stopPositionTest("Reached encoder target");
         return;
@@ -329,16 +227,7 @@ static void runPositionTest(uint32_t now, uint32_t startBlocked, uint32_t endBlo
     }
     velocity = measuredVelocity;
     previousPosition = position;
-    power = positionKp * (target - (float)position) - positionKd * velocity;
-    // Clock travel is forward only. Coast if ahead of the target.
-    if(power < 0.0f)
-    {
-        power = 0.0f;
-    }
-    if(power > (float)POSITION_MAX_POWER)
-    {
-        power = (float)POSITION_MAX_POWER;
-    }
+    power = motorPowerMagnitude(targetPosition - position, velocity, positionKp, positionKd);
     if(motorPower == 0)
     {
         lastMovementTime = now;
@@ -401,7 +290,7 @@ int main(void)
     initAirLEDs();
     initGpioC8AsInput();
     initGpioC9AsInput();
-    initEncoder();
+    initMotorEncoder();
     initSerial();
     previousPrint = readTimer2();
     if(beginSerialMessage() != 0)
@@ -440,9 +329,9 @@ int main(void)
                 continue;
             }
             writeSerialText("Encoder: ");
-            printSignedNumber(encoderCount);
+            printSignedNumber(readMotorEncoder());
             writeSerialText(" | AB: ");
-            writeSerialNumber(readEncoderPins());
+            writeSerialNumber(readMotorEncoderPins());
             writeSerialText(" | START: ");
             writeSerialNumber(startBlocked);
             writeSerialText(" | END: ");

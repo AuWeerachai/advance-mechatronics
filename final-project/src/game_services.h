@@ -8,9 +8,7 @@ enum GameResult
     NOT_STARTED,
     IN_PROGRESS,
     WON,
-    FAILED_REPOSITION,
-    FAILED_HOLD,
-    FAILED_TIME,
+    LOST,
     STOPPED,
     EVENT_QUEUE_ERROR
 };
@@ -29,12 +27,14 @@ struct GameStatus
     uint32_t queueErrors;
     uint32_t fanRPM;
     enum GameResult result;
+    uint32_t motorFault;
 };
 
 void initServices(void);
 void showTarget(uint32_t number);
 void executeService(struct Event event);
-void startGame(void);
+void startGame(uint32_t now);
+void startHoming(void);
 void stopGame(enum GameResult result);
 void addAir(void);
 void updateFan(uint32_t handDistance);

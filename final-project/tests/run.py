@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory(prefix="game-tests-") as folder:
     run([str(folder / "fan")])
     run([sys.executable, "tests/check_tune_motor.py"])
     run(flags + ["-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
-                 "tests/check_motor_position.c", "-o", str(folder / "motor_position")])
+                 "tests/check_motor_position.c", "src/motor_position.c", "-o", str(folder / "motor_position")])
     run([str(folder / "motor_position")])
     run(flags + ["-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                  "tests/check_target_led_test.c", "src/sensors.c", "src/ball_calibration.c", "-o", str(folder / "target_led")])
@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix="game-tests-") as folder:
     # Test-only geometry. These values are not written into production firmware.
     geometry = ["-DTARGET_LED_1_DISTANCE_CM=30", "-DTARGET_LED_2_DISTANCE_CM=45", "-DTARGET_LED_3_DISTANCE_CM=60"]
     for name, config in [("default", []), ("configurable", ["-DTARGET_ROUND_COUNT=2",
-                         "-DTARGET_REPOSITION_US=30000000", "-DTARGET_HOLD_US=1000000", "-DPUMPS_PER_AIR_LED=5", "-DSTART_BUTTON_DEBOUNCE_US=50000", "-DMOTOR_PLAY_POWER=250"])]:
+                         "-DTARGET_REPOSITION_US=30000000", "-DTARGET_HOLD_US=1000000", "-DPUMPS_PER_AIR_LED=5", "-DSTART_BUTTON_DEBOUNCE_US=50000"])]:
         run(flags + geometry + config + game + ["-o", str(folder / name)])
         run([str(folder / name)])
         # Test private target helpers in the state-machine file; discard unrelated functions.
@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory(prefix="game-tests-") as folder:
     # Replace the physical wait; the ADC test checks the requested startup delay.
     run(flags + ["-DdelayMicroseconds=hardwareDelayMicroseconds", "-c",
                  "hardware-edited/stm32f446xx_timer_mort.c", "-o", str(folder / "timer.o")])
-    run(flags + ["-DFAN_TACH_CONNECTED=0", "tests/check_registers.c", "src/sensors.c", "src/ball_calibration.c", "src/motor.c", "src/fan_control.c", "src/led.c",
+    run(flags + ["-DFAN_TACH_CONNECTED=0", "tests/check_registers.c", "src/sensors.c", "src/ball_calibration.c", "src/ball_height_control.c", "src/motor.c", "src/fan_control.c", "src/led.c",
                  "hardware-edited/stm32f446xx_gpio_mort.c",
                  "hardware-edited/stm32f446xx_adc_mort.c",
                  "hardware-edited/stm32f446xx_dma_controller_mort.c",

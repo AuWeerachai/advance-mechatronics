@@ -19,6 +19,88 @@
 #define EXTI_PR_LINE12_FLAG_MASK ((uint32_t)0x1000) // Bit 12: pending edge on line 12.
 #define NVIC_ISER1_EXTI15_10_ENABLE ((uint32_t)0x100) // Bit 8: interrupt 40, EXTI lines 10-15.
 
+#define PORTC_MODER_REGISTER (GPIOC_BASE_MORT + 0x00)
+#define PORTC_PUPDR_REGISTER (GPIOC_BASE_MORT + 0x0C)
+#define PORTC_IDR_REGISTER (GPIOC_BASE_MORT + 0x10)
+#define SYSCFG_EXTICR3_REGISTER (SYSCFG_BASE_MORT + 0x10)
+
+#define PORTC_MODE_ENCODER_MASK ((uint32_t)0x00F00000)
+#define PORTC_PULL_ENCODER_MASK ((uint32_t)0x00F00000)
+#define PORTC_IDR_ENCODER_A_MASK ((uint32_t)0x400)
+#define PORTC_IDR_ENCODER_B_MASK ((uint32_t)0x800)
+#define SYSCFG_EXTICR3_ENCODER_MASK ((uint32_t)0xFF00)
+#define SYSCFG_EXTICR3_ENCODER_PORTC ((uint32_t)0x2200)
+#define EXTI_ENCODER_MASK ((uint32_t)0xC00)
+
+
+static volatile int32_t encoderCount;
+static uint32_t previousPins;
+
+uint32_t readMotorEncoderPins(void)
+{
+    volatile uint32_t * reg_pointer;
+    reg_pointer = (volatile uint32_t *)PORTC_IDR_REGISTER;
+    return (*reg_pointer & (PORTC_IDR_ENCODER_A_MASK | PORTC_IDR_ENCODER_B_MASK)) / 0x400;
+}
+
+// Lab 5 quadrature sequence: 00, 01, 11, 10, 00 counts forward.
+static void updateEncoderCount(uint32_t pins)
+{
+    if((previousPins == 0 && pins == 1) ||
+       (previousPins == 1 && pins == 3) ||
+       (previousPins == 3 && pins == 2) ||
+       (previousPins == 2 && pins == 0))
+    {
+        encoderCount = encoderCount + 1;
+    }
+    else if((previousPins == 0 && pins == 2) ||
+            (previousPins == 2 && pins == 3) ||
+            (previousPins == 3 && pins == 1) ||
+            (previousPins == 1 && pins == 0))
+    {
+        encoderCount = encoderCount - 1;
+    }
+    previousPins = pins;
+}
+
+void initMotorEncoder(void)
+{
+    volatile uint32_t * reg_pointer;
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOC, ENABLE);
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_SYSCFG, ENABLE);
+
+    reg_pointer = (volatile uint32_t *)EXTI_IMR_REGISTER;
+    *reg_pointer = *reg_pointer & ~EXTI_ENCODER_MASK;
+
+    // PC10 = encoder A, PC11 = encoder B. The level shifter supplies 3.3 V signals.
+    reg_pointer = (volatile uint32_t *)PORTC_MODER_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTC_MODE_ENCODER_MASK;
+    reg_pointer = (volatile uint32_t *)PORTC_PUPDR_REGISTER;
+    *reg_pointer = *reg_pointer & ~PORTC_PULL_ENCODER_MASK;
+    reg_pointer = (volatile uint32_t *)SYSCFG_EXTICR3_REGISTER;
+    *reg_pointer = *reg_pointer & ~SYSCFG_EXTICR3_ENCODER_MASK;
+    *reg_pointer = *reg_pointer | SYSCFG_EXTICR3_ENCODER_PORTC;
+
+    // Count both edges of both encoder signals, as in Lab 5.
+    reg_pointer = (volatile uint32_t *)EXTI_RTSR_REGISTER;
+    *reg_pointer = *reg_pointer | EXTI_ENCODER_MASK;
+    reg_pointer = (volatile uint32_t *)EXTI_FTSR_REGISTER;
+    *reg_pointer = *reg_pointer | EXTI_ENCODER_MASK;
+    reg_pointer = (volatile uint32_t *)EXTI_PR_REGISTER;
+    *reg_pointer = EXTI_ENCODER_MASK;
+    encoderCount = 0;
+    previousPins = readMotorEncoderPins();
+    reg_pointer = (volatile uint32_t *)EXTI_IMR_REGISTER;
+    *reg_pointer = *reg_pointer | EXTI_ENCODER_MASK;
+    reg_pointer = (volatile uint32_t *)NVIC_ISER1_REGISTER;
+    *reg_pointer = NVIC_ISER1_EXTI15_10_ENABLE;
+}
+
+int32_t readMotorEncoder(void)
+{
+    return encoderCount;
+}
+
 // Only the interrupt handler changes this count after initialization.
 // A 16-bit count wraps from 65535 to 0.
 static volatile uint16_t fanTachPulses;
@@ -109,6 +191,13 @@ void EXTI15_10_IRQHandler(void)
     reg_pointer = (volatile uint32_t *)EXTI_IMR_REGISTER;
     enabled = *reg_pointer;
 
+    uint32_t encoderFlags = pending & enabled & EXTI_ENCODER_MASK;
+    if(encoderFlags != 0)
+    {
+        reg_pointer = (volatile uint32_t *)EXTI_PR_REGISTER;
+        *reg_pointer = encoderFlags;
+        updateEncoderCount(readMotorEncoderPins());
+    }
     if((pending & enabled & EXTI_PR_LINE12_FLAG_MASK) != 0)
     {
         // Clear this flag before counting, so another edge can be recorded.

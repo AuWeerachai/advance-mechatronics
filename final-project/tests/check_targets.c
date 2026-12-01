@@ -99,48 +99,16 @@ int main(void)
     puts("PASS: missing samples earn no hold time, credited time stops at the deadline, inactive targets cannot match.");
     const uint32_t distances[] = {0, TARGET_LED_1_DISTANCE_CM,
                                   TARGET_LED_2_DISTANCE_CM, TARGET_LED_3_DISTANCE_CM};
-    uint32_t firstSeen[4] = {0};
-    uint32_t nextSeen[4][4] = {{0}};
-    handReading = 0; leverReading = 0;
-    for(uint32_t firstTime = 0; firstTime < 3; firstTime++)
+    const enum TargetLED order[] = {targetLED_2, targetLED_1, targetLED_3};
+    for(uint32_t game = 0; game < 2; game++)
     {
-        // Every new game can select any LED, even after another game was active.
         resetCycle();
-        startCycle(firstTime);
-        enum TargetLED first = readTargetCurrent()->activeLED;
-        assert(first >= targetLED_1 && first <= targetLED_3);
-        firstSeen[first] = 1;
-        assert(readTargetCurrent()->roundNumber == 1 && readTargetCurrent()->roundsPassed == 0);
-        assert(readTargetCurrent()->distance == distances[first]);
-
-        // Try different input/timer values from each possible current LED.
-        for(uint32_t value = 0; value < 16; value++)
+        for(uint32_t round = 0; round < TARGET_ROUND_COUNT; round++)
         {
-            handReading = 0; leverReading = 0;
-            resetCycle();
-            startCycle(firstTime);
-            handReading = value;
-            startCycle(UINT32_MAX - value / 2);
-            enum TargetLED next = readTargetCurrent()->activeLED;
-            assert(next >= targetLED_1 && next <= targetLED_3 && next != first);
-            assert(readTargetCurrent()->distance == distances[next]);
-            nextSeen[first][next] = 1;
+            startCycle(round * (TARGET_REPOSITION_US + TARGET_HOLD_US));
+            assert(target.roundNumber == round + 1 && target.activeLED == order[round]);
+            assert(target.distance == distances[order[round]]);
         }
-        handReading = 0; leverReading = 0;
     }
-    for(uint32_t current = 1; current <= 3; current++)
-    {
-        assert(firstSeen[current]);
-        for(uint32_t next = 1; next <= 3; next++)
-            assert(nextSeen[current][next] == (current != next));
-    }
-
-    // Unchanged inputs must still give a different target without a retry loop.
-    for(uint32_t i = 0; i < 100; i++)
-    {
-        enum TargetLED previous = readTargetCurrent()->activeLED;
-        startCycle(0);
-        assert(readTargetCurrent()->activeLED != previous);
-    }
-    puts("PASS: any first target, both alternatives from every LED, no consecutive repeats and correct target distance.");
+    puts("PASS: every game starts at middle and follows the configured order.");
 }

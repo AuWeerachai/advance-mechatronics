@@ -4,7 +4,8 @@
 #include "game_services.h"
 #include "game_stateMachine.h"
 #include "game_config.h"
-#include "motor.h"
+#include "game_framework.h"
+#include "motor_position.h"
 #include "fan_control.h"
 #include "serial.h"
 #include "sensors.h"
@@ -109,10 +110,11 @@ void initServices(void)
     game.motorAtEnd = 1; // Wait for the first motor sensor event before accepting start.
     game.queueErrors = 0;
     game.fanRPM = 0;
+    game.motorFault = 0;
     game.result = NOT_STARTED;
     initFanControl();
     stopHeightControl();
-    writeMotorPower(0);
+    stopClockArm();
     writeAirLEDs(0);
     showTarget(0);
 }
@@ -125,16 +127,24 @@ void showTarget(uint32_t number)
     writeTargetLED(3, number == 3);
 }
 
-void startGame(void)
+void startHoming(void)
+{
+    refreshSensors();
+    game.motorFault = 0;
+    homeClockArm(readTimer2());
+}
+
+void startGame(uint32_t now)
 {
     game.handDistance = readQualifiedHandDistance();
     game.pumpCount = 0;
     game.airLevel = AIR_AT_START;
     airRemaining = AIR_AT_START * AIR_BUDGET_PER_PERCENT;
-    gameStartTime = readTimer2();
+    gameStartTime = now;
     lastAirTime = gameStartTime;
     writeAirLEDs(airLEDCount());
-    writeMotorPower(MOTOR_PLAY_POWER);
+    game.motorFault = 0;
+    startClockArm(now);
     game.elapsedSeconds = 0;
     game.result = IN_PROGRESS;
     stopHeightControl();
@@ -151,7 +161,7 @@ void stopGame(enum GameResult result)
     game.airLevel = 0;
     game.result = result;
     applyGameFan();
-    writeMotorPower(0);
+    stopClockArm();
     writeAirLEDs(0);
     showTarget(0);
 }
@@ -211,7 +221,7 @@ void printGameInstruction(void)
         return;
     }
     writeSerialText("Air Levitation Tower\r\n");
-    writeSerialText("Start: press the external button. Serial: p=pump, t=timeout, x=stop, ?=help\r\n");
+    writeSerialText("Press the external button at HOME to play, or away from HOME to return. Serial: p=pump, t=stop clock arm, x=stop, ?=help\r\n");
     writeSerialText("Full strokes per +");
     writeSerialNumber(AIR_PER_LED);
     writeSerialText("% air: ");
@@ -228,14 +238,8 @@ static void printGameResult(void)
         case WON:
             writeSerialText("WON");
             break;
-        case FAILED_REPOSITION:
-            writeSerialText("FAILED: reposition");
-            break;
-        case FAILED_HOLD:
-            writeSerialText("FAILED: hold");
-            break;
-        case FAILED_TIME:
-            writeSerialText("FAILED: motor end/timeout");
+        case LOST:
+            writeSerialText("LOST");
             break;
         case STOPPED:
             writeSerialText("STOPPED");
@@ -247,6 +251,14 @@ static void printGameResult(void)
             writeSerialText("WELCOME");
             break;
     }
+}
+
+static void printDistanceCm(uint32_t distanceMm)
+{
+    writeSerialNumber(distanceMm / 10);
+    writeSerialText(".");
+    writeSerialNumber(distanceMm % 10);
+    writeSerialText(" cm");
 }
 
 void printGameStatus(void)
@@ -291,24 +303,30 @@ void printGameStatus(void)
         writeSerialText("/");
         writeSerialNumber(TARGET_REQUIRED_TIME_US / 1000);
         writeSerialText(" ms");
-        writeSerialText(" | Hand command: ");
-        writeSerialNumber(game.requestedBallMm);
-        writeSerialText(" mm | Fan request: ");
-        writeSerialNumber(readFanTargetRPM());
-        writeSerialText(" RPM");
-        if(fanState == FAN_FAULT) writeSerialText(" (tach timeout)");
     }
     else
     {
         printGameResult();
         writeSerialText(" | Ball: ");
-        writeSerialNumber(calculateBallDistanceMm(readFilteredBallSensor()));
-        writeSerialText(" mm");
-        if(readStartButton())
+        uint32_t ballMm = calculateBallDistanceMm(readFilteredBallSensor());
+        if(ballMm) printDistanceCm(ballMm);
+        else writeSerialText("out of range");
+        if(readGameState() == HOMING)
+            writeSerialText(" | HOMING");
+        else if(readStartButton())
             writeSerialText(" | PF15=0 (pressed)");
         else
             writeSerialText(" | PF15=1 (released)");
+        if(readGameState() == WELCOME && !game.motorAtHome) writeSerialText(" | Press START to home");
     }
+    if(game.result == IN_PROGRESS || game.result == WON || game.result == LOST)
+    {
+        writeSerialText(" | Captures: ");
+        writeSerialNumber(target->roundsPassed);
+        writeSerialText("/");
+        writeSerialNumber(TARGET_ROUND_COUNT);
+    }
+    if(game.motorFault) writeSerialText(" | Clock arm fault");
     writeSerialText(" | START presses=");
     writeSerialNumber(startPressCount);
     writeSerialText(" | Hand: ");
@@ -320,6 +338,16 @@ void printGameStatus(void)
     {
         writeSerialNumber(game.handDistance);
         writeSerialText(" cm");
+    }
+    if(readGameState() == PLAYING)
+    {
+        writeSerialText(" | Ball request: ");
+        if(game.requestedBallMm) printDistanceCm(game.requestedBallMm);
+        else writeSerialText("off");
+        writeSerialText(" | Fan request: ");
+        writeSerialNumber(readFanTargetRPM());
+        writeSerialText(" RPM");
+        if(fanState == FAN_FAULT) writeSerialText(" (tach timeout)");
     }
 #if PRINT_SENSOR_DEBUG
     writeSerialText(" | ADC hand=");
@@ -398,8 +426,17 @@ void executeService(struct Event event)
                 game.fanDuty = updateFanRPM(game.fanRPM);
             break;
 
+        case MOTOR_CONTROL_TICK:
+            if(readGameState() != WELCOME && !updateClockArm(readTimer2()))
+                queEvent(MOTOR_FAULT, 0);
+            break;
+        case MOTOR_FAULT:
+            game.motorFault = 1;
+            runGameStateMachine(event);
+            break;
         case MOTOR_HOME_CHANGED:
             game.motorAtHome = event.value;
+            runGameStateMachine(event);
             break;
 
         case MOTOR_END_CHANGED:

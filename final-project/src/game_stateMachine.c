@@ -4,6 +4,7 @@
 #include "config_sensor.h"
 #include "config_output.h"
 #include "sensors.h"
+#include "motor_position.h"
 #include "stm32f446xx_timer_mort.h"
 #include "game_config.h"
 
@@ -51,6 +52,12 @@ enum RoundState readCycleState(void)
     return roundState;
 }
 
+static void enterHoming(void)
+{
+    gameState = HOMING;
+    startHoming();
+}
+
 static void resetGame(enum GameResult result)
 {
     clearEvent();
@@ -62,6 +69,9 @@ static void resetGame(enum GameResult result)
     stopGame(result);
     gameState = WELCOME;
     resetStartButton();
+    if((result == WON || result == LOST) && !readGameStatus()->motorFault
+       && readClockStart() != MOTOR_SENSOR_BLOCKED)
+        enterHoming();
 }
 
 void runGameStateMachine(struct Event event)
@@ -72,14 +82,19 @@ void runGameStateMachine(struct Event event)
             switch(event.type)
             {
                 case START_BUTTON_PRESSED:
-                    if(readGameStatus()->motorAtEnd == 0)
+                    if(readClockStart() == MOTOR_SENSOR_BLOCKED && readClockEnd() != MOTOR_SENSOR_BLOCKED)
                     {
                         clearEvent();
                         resetPumpStateMachine();
-                        startGame();
+                        uint32_t now = readTimer2();
+                        startGame(now);
                         resetCycle();
-                        startCycle(readTimer2());
+                        startCycle(now);
                         gameState = PLAYING;
+                    }
+                    else if(readClockStart() != MOTOR_SENSOR_BLOCKED)
+                    {
+                        enterHoming();
                     }
                     break;
                 case STOP_REQUESTED:
@@ -93,36 +108,43 @@ void runGameStateMachine(struct Event event)
             }
             break;
 
+        case HOMING:
+            if((event.type == MOTOR_HOME_CHANGED && event.value) || event.type == MOTOR_FAULT)
+            {
+                stopClockArm();
+                gameState = WELCOME;
+                resetStartButton();
+            }
+            else if(event.type == STOP_REQUESTED) resetGame(STOPPED);
+            else if(event.type == QUEUE_OVERFLOW) resetGame(EVENT_QUEUE_ERROR);
+            break;
+
         case PLAYING:
             switch(event.type)
             {
-                case GAME_TIMEOUT:
-                    resetGame(FAILED_TIME);
-                    break;
                 case STOP_REQUESTED:
                     resetGame(STOPPED);
                     break;
                 case QUEUE_OVERFLOW:
                     resetGame(EVENT_QUEUE_ERROR);
                     break;
-                case MOTOR_END_CHANGED:
-                    if(event.value != 0)
-                    {
-                        resetGame(FAILED_TIME);
-                    }
+                case MOTOR_FAULT:
+                case GAME_TIMEOUT:
+                    stopClockArm();
                     break;
-                case ROUND_FAILED:
-                    resetGame((enum GameResult)event.value);
+                case MOTOR_END_CHANGED:
+                    if(event.value) stopClockArm();
                     break;
                 case ROUND_PASSED:
-                    target.roundsPassed = target.roundsPassed + 1;
-                    if(readTargetCurrent()->roundsPassed >= TARGET_ROUND_COUNT)
+                case ROUND_FAILED:
+                    if(event.type == ROUND_PASSED) target.roundsPassed++;
+                    if(target.roundNumber == TARGET_ROUND_COUNT)
                     {
-                        resetGame(WON);
+                        resetGame(target.roundsPassed >= CAPTURES_TO_WIN ? WON : LOST);
                     }
                     else
                     {
-                        startCycle(readTimer2());
+                        startCycle(target.holdingStartTime + TARGET_HOLD_US);
                     }
                     break;
                 case PUMP_COMPLETE:
@@ -157,20 +179,12 @@ void runCycleStateMachine(struct Event event)
             // Entering the range early does not shorten the reposition period.
             if(event.type == REPOSITION_TIMEOUT)
             {
-                if(checkBallAtTarget(event.value) != 0)
-                {
-                    target.holdingStartTime = target.repositionStartTime + TARGET_REPOSITION_US;
-                    target.timeInRange = 0;
-                    previousSampleTime = event.time;
-                    previousSampleInRange = 1; // Ball passed the reposition check.
-                    startRoundTimer(HOLDING_TIMEOUT, target.holdingStartTime, TARGET_HOLD_US);
-                    roundState = HOLDING;
-                }
-                else
-                {
-                    roundState = ROUND_INACTIVE;
-                    queEvent(ROUND_FAILED, FAILED_REPOSITION);
-                }
+                target.holdingStartTime = target.repositionStartTime + TARGET_REPOSITION_US;
+                target.timeInRange = 0;
+                previousSampleTime = event.time;
+                previousSampleInRange = checkBallAtTarget(event.value);
+                startRoundTimer(HOLDING_TIMEOUT, target.holdingStartTime, TARGET_HOLD_US);
+                roundState = HOLDING;
             }
             break;
         case HOLDING:
@@ -188,7 +202,7 @@ void runCycleStateMachine(struct Event event)
                 }
                 else
                 {
-                    queEvent(ROUND_FAILED, FAILED_HOLD);
+                    queEvent(ROUND_FAILED, 0);
                 }
             }
             break;
@@ -249,28 +263,11 @@ const struct TargetStatus * readTargetCurrent(void)
 
 static void startCycle(uint32_t now)
 {
-    uint32_t randomValue;
-    uint32_t index;
-
-    randomValue = now + readHandSensor() + readLeverSensor();
-    if(target.activeLED == targetLED_OFF)
-    {
-        // First cycle: choose from all three LEDs.
-        index = randomValue % TARGET_LED_COUNT;
-    }
-    else
-    {
-        // Choose between the two remaining LEDs, skipping the current LED's index.
-        index = randomValue % (TARGET_LED_COUNT - 1);
-        if(index >= (uint32_t)target.activeLED - 1)
-        {
-            index = index + 1;
-        }
-    }
-    resetBallFilter(); // A new cycle must establish a fresh ball position.
-    target.activeLED = (enum TargetLED)(index + 1);
+    static const enum TargetLED order[] = {targetLED_2, targetLED_1, targetLED_3};
+    resetBallFilter();
+    target.activeLED = order[target.roundNumber];
     showTarget(target.activeLED);
-    target.distance = targetDistances[index];
+    target.distance = targetDistances[target.activeLED - 1];
     target.roundNumber = target.roundNumber + 1;
     target.repositionStartTime = now;
     target.timeInRange = 0;

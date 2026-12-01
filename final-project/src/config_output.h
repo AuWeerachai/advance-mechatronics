@@ -47,15 +47,22 @@
 #error "Fan hand-distance limits must be increasing."
 #endif
 
-// Use Lab 5's 30 kHz motor PWM. Adjust play power after bench testing.
+// Clock arm: 30 kHz PWM and the saved encoder calibration.
 #define MOTOR_TIMER_CLOCK_HZ 180000000U
 #define MOTOR_COUNTER_HZ 180000000U
 #define MOTOR_PWM_FREQUENCY_HZ 30000U
 #define MOTOR_PERIOD_COUNTS (MOTOR_COUNTER_HZ / MOTOR_PWM_FREQUENCY_HZ)
 #define MOTOR_DUTY_SCALE 1000U
-#ifndef MOTOR_PLAY_POWER
-#define MOTOR_PLAY_POWER 0 // Speed not calibrated: keep the arm stopped.
-#endif
+#define MOTOR_TRAVEL_COUNTS 106
+#define MOTOR_POSITION_INTERVAL_US 10000U
+#define MOTOR_STALL_TIMEOUT_US 2000000U
+#define MOTOR_MAX_POWER 50 // 5% PWM.
+#define MOTOR_REVERSE_PAUSE_US 250000U
+#define MOTOR_HOME_TRAVEL_US 10000000U // 180 degrees at 18 degrees per second.
+#define MOTOR_HOME_EXTRA_US 5000000U
+#define MOTOR_HOME_EXTRA_COUNTS 3
+#define MOTOR_POSITION_KP 20.0f
+#define MOTOR_POSITION_KD 0.4f
 
 // LED output counts. Target distances remain game settings.
 #define AIR_LED_COUNT 10U
