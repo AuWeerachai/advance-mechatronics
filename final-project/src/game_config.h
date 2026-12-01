@@ -3,20 +3,15 @@
 
 #include <stdint.h>
 
-// Enabled only by make game-dev. Default builds use the competition rules.
-#ifndef GAME_CONTROLLER_DEV
-#define GAME_CONTROLLER_DEV 0
-#endif
-
 // Game rules. Each round always uses the full reposition and holding periods.
 #ifndef TARGET_ROUND_COUNT
 #define TARGET_ROUND_COUNT 5U
 #endif
 #ifndef TARGET_REPOSITION_US
-#define TARGET_REPOSITION_US 100000000U
+#define TARGET_REPOSITION_US 12000000U
 #endif
 #ifndef TARGET_HOLD_US
-#define TARGET_HOLD_US 4000000U
+#define TARGET_HOLD_US 3000000U
 #endif
 #ifndef TARGET_REQUIRED_PERCENT
 #define TARGET_REQUIRED_PERCENT 80U
@@ -24,7 +19,7 @@
 
 // Measured DOWN from the top SHARP sensor to the ball at each LED.
 // LED1 = top (nearest sensor), LED2 = middle, LED3 = bottom (farthest sensor).
-// Rounded cm for status display only. Target acceptance uses the confirmed ADC bands.
+// Rounded cm for status display only. Scoring uses calibrated ball distance in mm.
 #ifndef TARGET_LED_1_DISTANCE_CM
 #define TARGET_LED_1_DISTANCE_CM 24U
 #endif
@@ -42,7 +37,12 @@
 #ifndef PUMPS_PER_AIR_LED
 #define PUMPS_PER_AIR_LED 1U
 #endif
-#define AIR_DRAIN_PER_SECOND 3U
+// PWM is in parts per 1000. A full tank lasts one round at the reference duty.
+#define AIR_REFERENCE_PWM 538U // Initial estimate at 3950 RPM from the measured fan curve.
+#define AIR_FULL_BUDGET ((uint64_t)AIR_REFERENCE_PWM * ((uint64_t)TARGET_REPOSITION_US + TARGET_HOLD_US))
+#define AIR_BUDGET_PER_PERCENT (AIR_FULL_BUDGET / AIR_MAXIMUM)
+// Include raw sensor readings in normal game status.
+#define PRINT_SENSOR_DEBUG 1
 
 
 #if TARGET_ROUND_COUNT == 0 || TARGET_REPOSITION_US == 0 || TARGET_HOLD_US == 0

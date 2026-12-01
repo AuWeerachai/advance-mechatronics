@@ -53,13 +53,12 @@ int main(void)
     }
     puts("PASS: shared Sharp calibration points, interpolation, limits and monotonic response.");
     assert(calculateBallDistanceMm(3295)==175);
-    assert(calculateBallDistanceMm(2670)==275);
-    assert(calculateBallDistanceMm(1978)==375);
-    assert(calculateBallDistanceMm(1620)==475);
-    assert(calculateBallDistanceMm(1350)==575);
+    assert(calculateBallDistanceMm(2900)==239);
+    assert(calculateBallDistanceMm(2130)==400);
+    assert(calculateBallDistanceMm(1900)==565);
     assert(calculateBallDistanceMm(1250)==675);
-    assert(calculateBallDistanceMm(2324)==325);
-    assert(calculateBallDistanceMm(3350)==166 && calculateBallDistanceMm(1200)==725);
+    assert(calculateBallDistanceMm(2515)==320 && calculateBallDistanceMm(2015)==483);
+    assert(calculateBallDistanceMm(3350)==166 && calculateBallDistanceMm(1200)==683);
     assert(calculateBallDistanceMm(3351)==0 && calculateBallDistanceMm(1199)==0);
     for(uint32_t reading=1200;reading<3350;reading++)
     {
@@ -73,10 +72,10 @@ int main(void)
         REG(0x40020000)=value;REG(0x4002000C)=value;
         REG(0x40020800)=value;REG(0x4002080C)=value;
         REG(0x40021400)=value;REG(0x4002140C)=value;
-        initGpioA3AsAnalog();initGpioC0AsAnalog();initGpioC3AsAnalog();
+        initGpioA3AsAnalog();initGpioF4AsAnalog();initGpioF5AsAnalog();
         assert(REG(0x40020000)==(value|0xC0));assert(REG(0x4002000C)==(value&~0xC0u));
-        assert(REG(0x40020800)==(value|0xC3));assert(REG(0x4002080C)==(value&~0xC3u));
-        assert(REG(0x40021400)==value && REG(0x4002140C)==value); // Sensor setup leaves PF7 alone.
+        assert(REG(0x40020800)==value && REG(0x4002080C)==value);
+        assert(REG(0x40021400)==(value|0xF00u));assert(REG(0x4002140C)==(value&~0xF00u)); // Only PF4 and PF5.
         REG(0x40020800)=value;REG(0x4002080C)=value;
         REG(0x40021400)=value;REG(0x4002140C)=value;
         initGpioC8AsInput();initGpioC9AsInput();
@@ -107,8 +106,8 @@ int main(void)
     assert(REG(0x40026418)==0x4001224C);assert(REG(0x4002641C)==(uint32_t)(uintptr_t)readings);
     initADC3();
     assert(REG(0x40012204)==0x100);assert(REG(0x40012208)==0x703);
-    assert(REG(0x4001222C)==0x200000);assert(REG(0x40012234)==0x3543);
-    assert(REG(0x40012210)==0xE00 && REG(0x4001220C)==0xE07);
+    assert(REG(0x4001222C)==0x200000);assert(REG(0x40012234)==0x3DC3);
+    assert(REG(0x40012210)==0xE00 && REG(0x4001220C)==0x3F000);
     startADC3();assert(REG(0x40012208)==0x40000703);
     assert(ahbClock&RCC_AHB1Periph_DMA2);assert(apbClock&RCC_APB2Periph_ADC3);
     initTimer2();
@@ -174,10 +173,10 @@ int main(void)
     for(uint32_t air = 0; air <= 100; air++)
     {
         uint32_t command = updateFanFromHand(70, air);
-        assert(command == air * 10);
+        assert(command == (air ? 1000U : 0U));
         assert(REG(0x40010034) == command * 7200 / 1000);
     }
-    assert(updateFanFromHand(45, 30) == 300);
+    assert(updateFanFromHand(45, 30) == 875);
     assert(updateFanFromHand(45, 100) == 875);
     assert(updateFanFromHand(70, UINT32_MAX) == 1000);
     assert(updateFanFromHand(0, 100) == 0);

@@ -4,7 +4,6 @@
 #include <stdint.h>
 
 void initFanControl(void);
-void setFanDutyLimit(uint32_t limit);
 // Zero stops the fan; nonzero requests are limited to the measured running range.
 uint32_t setFanTargetRPM(uint32_t rpm);
 uint32_t readFanTargetRPM(void);

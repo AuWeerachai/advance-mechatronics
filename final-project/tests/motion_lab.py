@@ -208,7 +208,7 @@ class HoverSequence(Identify):
     """Use motion feedback for bottom, middle, top; verify each continuous hold."""
     def __init__(self):
         super().__init__()
-        self.targets=[('bottom',565),('middle',403),('top',239)]
+        self.targets=[('bottom',565),('middle',400),('top',239)]
         self.run_limit=110
         self.index=0;self.controller=None;self.previous_time=None
         self.hold_since=None;self.results=[];self.hold_time=0.0
@@ -287,7 +287,7 @@ class AscendingSequence(Identify):
         super().__init__()
         from ball_motion import BallMotion
         self.motion=BallMotion()
-        self.targets=[('bottom',565),('middle',403),('top',239)]
+        self.targets=[('bottom',565),('middle',400),('top',239)]
         self.index=0;self.controller=None;self.results=[]
         self.hold_since=None;self.hold_time=0.0
         self.last_control=None;self.run_limit=110
@@ -374,7 +374,7 @@ class FeedbackSequence:
                            integral_gain=1.0,maximum_speed=150,requested_acceleration=100)
         self.controller=HeightFeedback(**self.settings)
         self.motion=MotionEstimate()
-        self.targets=[('bottom',565,1700,2100),('middle',403,2250,2450),('top',239,2500,3200)]
+        self.targets=[('bottom',565,1700,2100),('middle',400,2250,2450),('top',239,2500,3200)]
         self.index=0;self.phase='rest';self.done=False;self.run_limit=110
         self.command=0;self.last_time=None;self.last_control=None
         self.hold_since=None;self.hold_time=0.;self.results=[];self.events=[]

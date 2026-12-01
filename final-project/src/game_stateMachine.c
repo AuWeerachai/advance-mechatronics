@@ -56,7 +56,7 @@ static void resetGame(enum GameResult result)
     clearEvent();
     resetPumpStateMachine();
     roundState = ROUND_INACTIVE;
-    stopGameTimers();
+    stopRoundTimer();
     target.activeLED = targetLED_OFF;
     resetBallFilter();
     stopGame(result);
@@ -79,7 +79,6 @@ void runGameStateMachine(struct Event event)
                         startGame();
                         resetCycle();
                         startCycle(readTimer2());
-                        startGameTimers();
                         gameState = PLAYING;
                     }
                     break;
@@ -135,9 +134,6 @@ void runGameStateMachine(struct Event event)
                     break;
                 case HAND_REMOVED:
                     updateFan(0);
-                    break;
-                case AIR_DECAY_TIMEOUT:
-                    decayAir(event.value);
                     break;
                 default:
                     break; // Other events belong to their services or the cycle machine.

@@ -44,7 +44,7 @@ uint32_t readStartButton(void)
     buttonReadCount++;
     return buttonReading;
 }
-uint32_t readHandSensor(void) { return handReading; }
+uint32_t readHandSensor(void) { return handReading ? SHARP_ADC_40_CM : 0; }
 uint32_t readBallSensor(void) { return ballReading; }
 uint32_t readLeverSensor(void) { return leverReading; }
 uint32_t readClockStart(void) { return startReading; }
@@ -53,7 +53,8 @@ uint32_t readClockEnd(void) { return endReading; }
 static uint32_t ballTarget;
 void resetBallFilter(void) { ballTarget=0; }
 uint32_t readBallTarget(void) { return ballTarget; }
-uint32_t updateBallFilter(uint32_t raw)
+uint32_t readFilteredBallSensor(void) { return ballReading; }
+uint32_t updateGameBallFilter(uint32_t raw)
 {
     ballTarget=0;
     const uint32_t cm[] = {TARGET_LED_1_DISTANCE_CM, TARGET_LED_2_DISTANCE_CM, TARGET_LED_3_DISTANCE_CM};
@@ -62,7 +63,7 @@ uint32_t updateBallFilter(uint32_t raw)
 }
 uint32_t calculateBallDistanceMm(uint32_t raw) { return raw*10; }
 // Test hand behavior in cm; check_registers.c checks the actual ADC conversion.
-uint32_t calculateSharpDistanceCm(uint32_t raw) { return raw >= 20 && raw <= 70 ? raw : 0; }
+uint32_t calculateSharpDistanceCm(uint32_t raw) { return raw ? handReading : 0; }
 void writeFanDuty(uint32_t duty) { assert(duty <= 1000); fanCommand = duty; }
 
 static void iteration(void)
@@ -110,7 +111,7 @@ static void reset(uint32_t time)
     initProject();
     assert(initialization == 4);
     settle();
-    assert(strstr(output, "Serial events:"));
+    assert(strstr(output, "external button"));
     assert(readGameState() == WELCOME && fanCommand == 0);
     assert(motorPower == 0 && airLEDCount == 0);
     assert(readGameStatus()->airLevel == 0);
@@ -211,12 +212,10 @@ int main(void)
     buttonReading = 0; settle(); advance(START_BUTTON_DEBOUNCE_US);
     handReading = 0;
     buttonReading = 1; settle(); advance(START_BUTTON_DEBOUNCE_US);
-    assert(readGameState() == PLAYING && fanCommand == 531);
-    queEvent(AIR_DECAY_TIMEOUT, 1); settle();
-    assert(fanCommand == 531); // Keep the startup duty until a hand is detected.
-    handReading = 37; advance(SENSOR_CHECK_INTERVAL_US); assert(fanCommand == 765);
-    handReading = 0; advance(SENSOR_CHECK_INTERVAL_US); assert(fanCommand == 0);
-    queEvent(AIR_DECAY_TIMEOUT, 1); settle(); assert(fanCommand == 0);
+    assert(readGameState() == PLAYING && fanCommand == 0);
+    runFor(100000); assert(readGameStatus()->airLevel == AIR_AT_START);
+    handReading = 37; runFor(150000); assert(fanCommand > 0);
+    handReading = 0; runFor(20000); assert(fanCommand == 0);
     puts("PASS: button debounce, no hand auto-start, no reads during play, held-button and release-bounce rejection.");
 
     // Held at power-up: require release and a fresh press, also across time wrap.
@@ -290,13 +289,16 @@ int main(void)
 
     // Pump edges and configurable reward: mid-stroke or a held maximum cannot count.
     reset(0); simulateGameStart(70);
-    queEvent(AIR_DECAY_TIMEOUT, 10); settle();
-    assert(readGameStatus()->airLevel == 70 && fanCommand == 700);
-    moveLever(15); moveLever(169); moveLever(14);
+    updateFanFromHand(70, 100);
+    runFor((uint32_t)(30U * AIR_BUDGET_PER_PERCENT / FAN_DUTY_SCALE));
+    setFanTargetRPM(0);
+    assert(readGameStatus()->airLevel == 70);
+    moveLever(PUMP_LOW_ADC + 1); moveLever(PUMP_HIGH_ADC - 1); moveLever(PUMP_LOW_ADC);
     assert(readGameStatus()->pumpCount == 0);
-    moveLever(170); moveLever(170); moveLever(80); moveLever(170); moveLever(15);
+    moveLever(PUMP_HIGH_ADC); moveLever(PUMP_HIGH_ADC); moveLever(PUMP_HIGH_ADC - 1);
+    moveLever(PUMP_HIGH_ADC); moveLever(PUMP_LOW_ADC + 1);
     assert(readGameStatus()->pumpCount == 0);
-    moveLever(14);
+    moveLever(PUMP_LOW_ADC);
     uint32_t airAfterStroke = PUMPS_PER_AIR_LED == 1 ? 80 : 70;
     assert(readGameStatus()->airLevel == airAfterStroke);
     assert(readGameStatus()->pumpCount == 1U % PUMPS_PER_AIR_LED);
@@ -304,36 +306,38 @@ int main(void)
     assert(readGameStatus()->airLevel == airAfterStroke);
     assert(readGameStatus()->pumpCount == 1U % PUMPS_PER_AIR_LED);
     for(uint32_t i = 1; i < PUMPS_PER_AIR_LED; i++) pump();
-    assert(readGameStatus()->pumpCount == 0 && readGameStatus()->airLevel == 80 && fanCommand == 800);
+    assert(readGameStatus()->pumpCount == 0 && readGameStatus()->airLevel == 80 && fanCommand == 0);
     for(uint32_t i = 0; i < 4 * PUMPS_PER_AIR_LED; i++) queEvent(PUMP_COMPLETE, 0);
     settle();
     assert(readGameStatus()->airLevel == 100);
     puts("PASS: min-max-min pumping, no duplicate/partial strokes, configurable pump reward and air cap.");
 
-    reset(0); simulateGameStart(70);
-    runFor(999999); assert(readGameStatus()->airLevel == 100);
-    runFor(1); assert(readGameStatus()->airLevel == 97 && fanCommand == 970);
-    assert(airLEDCount == 9);
-    queEvent(AIR_DECAY_TIMEOUT, 34); settle();
-    assert(readGameStatus()->airLevel == 0 && fanCommand == 0);
+    // Use the actual fan driver at full duty. One percent left still allows full PWM.
+    reset(UINT32_MAX - 10000U); simulateGameStart(0);
+    updateFanFromHand(70, 100);
+    uint32_t fullSpeedTime = (uint32_t)(AIR_FULL_BUDGET / FAN_DUTY_SCALE);
+    runFor(fullSpeedTime - 10000U);
+    assert(readGameStatus()->airLevel == 1 && airLEDCount == 1 && fanCommand == 1000);
+    runFor(10000U);
+    assert(readGameStatus()->airLevel == 0 && airLEDCount == 0 && fanCommand == 0);
+    handReading = 37;
+    runFor(150000);
+    assert(fanCommand == 0);
     for(uint32_t i = 0; i < PUMPS_PER_AIR_LED; i++) pump();
-    assert(readGameStatus()->airLevel == 10 && fanCommand == 100);
-    assert(airLEDCount == 1);
-    handReading = 0; advance(10000); assert(fanCommand == 0);
-    handReading = 70; advance(10000); advance(START_BUTTON_DEBOUNCE_US);
-    assert(readGameState() == PLAYING && fanCommand == 100);
-    assert(readTargetCurrent()->repositionStartTime == roundStart); // Hand return does not restart round.
-    puts("PASS: time-based air depletion, empty-air recovery and hand/air PWM limits during play.");
+    runFor(20000);
+    assert(readGameStatus()->airLevel == 10 && airLEDCount == 1 && fanCommand > 100);
+    assert(readTargetCurrent()->repositionStartTime == roundStart);
+    puts("PASS: full PWM at 1%, zero drive on empty, automatic restart on refill.");
 
     reset(0); simulateGameStart(45);
     endReading = 1; settle();
     assert(readGameState() == WELCOME && fanCommand == 0 && readGameStatus()->result == FAILED_TIME);
     command('h'); assert(readGameState() == WELCOME);
     endReading = 0; settle();
-    command('h'); assert(readGameState() == PLAYING);
+    simulateGameStart(45);
     command('p'); assert(readGameStatus()->pumpCount == 1U % PUMPS_PER_AIR_LED);
     command('x'); assert(readGameState() == WELCOME && readGameStatus()->result == STOPPED);
-    command('h'); command('t'); assert(readGameStatus()->result == FAILED_TIME);
+    simulateGameStart(45); command('t'); assert(readGameStatus()->result == FAILED_TIME);
     puts("PASS: physical END interlock and serial start, pump, stop and timeout events.");
 
     reset(0); simulateGameStart(45); txReady = 0; UART_SR = 0;

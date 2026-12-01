@@ -27,6 +27,19 @@
 #define FAN_RPM_DEADBAND 30
 #define FAN_CONTROL_MAX_INTERVAL_MS 1000U
 
+// Ball-height PID gains from the three-LED run: Kp, Ki, Kd (cm, seconds, RPM).
+#define HEIGHT_PID_BOTTOM {32.0f, 9.0f, 9.0f}
+#define HEIGHT_PID_MIDDLE {14.0f, 4.0f, 3.0f}
+#define HEIGHT_PID_TOP {8.0f, 3.0f, 2.5f}
+#define HEIGHT_HOVER_RPM 3950U
+#define HEIGHT_COMMAND_FILTER_S 1.6f
+#define HEIGHT_SPEED_SAMPLES 7U
+#define HEIGHT_SPEED_MIN_SAMPLES 5U
+#define HEIGHT_MAX_INTERVAL_US 200000U
+#define HEIGHT_INTEGRAL_ERROR_CM 6.0f
+#define HEIGHT_TRIM_LIMIT_RPM 450.0f
+#define HEIGHT_TRIM_RESET_MM 30U // Ignore small hand movements when retaining hover trim.
+
 #if FAN_PWM_PERIOD_COUNTS > 65535U || FAN_PWM_PERIOD_COUNTS == 0U
 #error "Fan PWM period must fit Timer 1."
 #endif

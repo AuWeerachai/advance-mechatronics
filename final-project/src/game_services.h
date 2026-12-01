@@ -38,7 +38,6 @@ void startGame(void);
 void stopGame(enum GameResult result);
 void addAir(void);
 void updateFan(uint32_t handDistance);
-void decayAir(uint32_t seconds);
 void printGameStatus(void);
 void printGameInstruction(void);
 const struct GameStatus * readGameStatus(void);

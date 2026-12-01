@@ -3,11 +3,15 @@
 
 #include <stdint.h>
 
-// Lever on CN11 pin 37 / PC3: raw ADC thresholds from testing its mechanical travel.
-#define PUMP_LOW_ADC ((uint32_t)15)   // Below 15 is the returned position.
-#define PUMP_HIGH_ADC ((uint32_t)170) // At least 170 marks the top; return low to finish the cycle.
+// Lever on PF5, CN12 pin 36. Each end zone covers 30% of measured travel.
+#define PUMP_MIN_ADC 2589U
+#define PUMP_MAX_ADC 3525U
+#define PUMP_END_ZONE_PERCENT 30U
+#define PUMP_END_ZONE_ADC ((PUMP_MAX_ADC - PUMP_MIN_ADC) * PUMP_END_ZONE_PERCENT / 100U)
+#define PUMP_LOW_ADC  (PUMP_MIN_ADC + PUMP_END_ZONE_ADC)
+#define PUMP_HIGH_ADC (PUMP_MAX_ADC - PUMP_END_ZONE_ADC)
 
-// Hand Sharp calibration: measured with the hand sensor on PC0 (A1 / CN11 pin 38).
+// Hand Sharp calibration: hand sensor output on PF4 (CN12 pin 38).
 #define SHARP_MIN_DISTANCE_CM 20U
 #define SHARP_MAX_DISTANCE_CM 70U
 #define SHARP_ADC_20_CM ((uint32_t)3175)
@@ -22,32 +26,26 @@
 #define SHARP_ADC_MIN ((uint32_t)1130)  // 70cm
 #define SHARP_ADC_MAX ((uint32_t)3200)  // 20cm
 
-// Replacement ball Sharp on A0 / PA3. Distances on the ruler are from its back.
+// Replacement ball Sharp on A0 / PA3. Outer ruler measurements are from its back.
 #define BALL_ADC_MIN 1200U
 #define BALL_ADC_MAX 3350U
 #define BALL_SENSOR_DEPTH_MM 25
 #define BALL_ADC_BACK_20_CM 3295 // Measured 3290-3300.
-#define BALL_ADC_BACK_30_CM 2670 // Measured 2640-2700.
-#define BALL_ADC_BACK_40_CM 1978 // Measured 1956-2000.
-#define BALL_ADC_BACK_50_CM 1620 // Measured 1590-1650.
-#define BALL_ADC_BACK_60_CM 1350
 #define BALL_ADC_BACK_70_CM 1250
 
-// Target LED positions and previous sensor's LED bench calibration.
+// Ball sensor calibration at the physical target LEDs.
 // Positions are measured from the sensor face to the BALL CENTER.
-// Ruler readings from the sensor back: 264, 428, 590 mm; subtract 25 mm.
+// Ruler readings from the sensor back: 264, 425, 590 mm; subtract 25 mm.
 #define BALL_TOP_DISTANCE_MM 239U
-#define BALL_MIDDLE_DISTANCE_MM 403U
+#define BALL_MIDDLE_DISTANCE_MM 400U
 #define BALL_BOTTOM_DISTANCE_MM 565U
 #define BALL_TARGET_TOLERANCE_MM 30U
-#define BALL_TOP_ADC 2915U       // Midpoint of measured 2900-2930.
-#define BALL_MIDDLE_ADC 2380U    // Midpoint of measured 2370-2390.
-#define BALL_BOTTOM_ADC 1950U   // Midpoint of corrected measurement 1940-1960.
+#define BALL_TOP_ADC 2900U
+#define BALL_MIDDLE_ADC 2130U // Measured with the fan off and the ball centered on the green LED.
+#define BALL_BOTTOM_ADC 1900U
 
-// Ball-target acceptance bands confirmed on hardware, 2026-11-29. Endpoints included.
-// Use raw ADC for target acceptance; these bands are not an exact +/-3 cm conversion.
+// Previous sensor's raw ADC bands for replaying the older bench experiments.
 // Top: white / PE10. Middle: green / PE12. Bottom: blue / PE14.
-// Shared by the target LED test and game deadline/holding checks.
 #define BALL_TOP_ACCEPT_ADC_MIN 2500U
 #define BALL_TOP_ACCEPT_ADC_MAX 3200U
 #define BALL_MIDDLE_ACCEPT_ADC_MIN 2250U

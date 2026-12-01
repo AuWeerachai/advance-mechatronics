@@ -12,9 +12,18 @@
 #include "stm32f446xx_timer_mort.h"
 
 static struct GameStatus game;
+static uint32_t startPressCount;
 static enum { FAN_IDLE, FAN_SPINUP, FAN_TRACKING, FAN_FAULT } fanState;
 static uint32_t spinStart, lastUnsettled, lastTach, lastValidBall, lastSafeBall;
-static uint32_t dutyLimit;
+static uint32_t lastAirTime;
+static uint64_t airRemaining;
+static uint32_t gameStartTime;
+
+static uint32_t airLEDCount(void)
+{
+    // Keep the last LED lit while there is any air in the tank.
+    return (game.airLevel + AIR_PER_LED - 1) / AIR_PER_LED;
+}
 
 static void stopHeightControl(void)
 {
@@ -26,16 +35,14 @@ static void stopHeightControl(void)
 static void applyGameFan(void)
 {
     game.requestedBallMm = game.result == IN_PROGRESS ? handToBallDistanceMm(game.handDistance) : 0;
-    dutyLimit = game.airLevel * FAN_DUTY_SCALE / AIR_MAXIMUM;
-    setFanDutyLimit(dutyLimit);
-    if(game.requestedBallMm == 0 || dutyLimit == 0) stopHeightControl();
+    if(game.requestedBallMm == 0 || airRemaining == 0) stopHeightControl();
     game.fanDuty = readFanDuty();
 }
 
 static void controlBallHeight(uint32_t mm, uint32_t now)
 {
     game.ballDistance = (mm + 5) / 10;
-    if(!game.requestedBallMm || !dutyLimit || fanState == FAN_FAULT) return;
+    if(!game.requestedBallMm || !airRemaining || fanState == FAN_FAULT) return;
     if(fanState == FAN_IDLE)
     {
         if(mm < BALL_TOP_COMMAND_MM) return;
@@ -54,8 +61,7 @@ static void controlBallHeight(uint32_t mm, uint32_t now)
     if(fanState == FAN_SPINUP)
     {
         if(game.fanRPM < 3350 || game.fanRPM > 3650) lastUnsettled = now;
-        if(now - lastUnsettled >= 300000U ||
-           (game.fanRPM && readFanDuty() == dutyLimit && now - spinStart >= 1000000U))
+        if(now - lastUnsettled >= 300000U)
             fanState = FAN_TRACKING;
         else if(now - spinStart >= 10000000U)
         {
@@ -73,8 +79,12 @@ static void controlBallHeight(uint32_t mm, uint32_t now)
         else if(mm >= BALL_TOP_COMMAND_MM)
         {
             uint32_t rpm = requestHeightRPM(game.requestedBallMm, mm, game.fanRPM, now,
-                                            readFanDuty() >= dutyLimit);
+                                            readFanDuty() >= FAN_DUTY_SCALE);
             game.fanDuty = setFanTargetRPM(rpm);
+        }
+        else
+        {
+            skipBallHeightSample(now);
         }
     }
 }
@@ -86,10 +96,12 @@ const struct GameStatus * readGameStatus(void)
 
 void initServices(void)
 {
+    startPressCount = 0;
     game.handDistance = 0;
     game.ballDistance = 0;
     game.requestedBallMm = 0;
     game.pumpCount = 0;
+    airRemaining = 0;
     game.airLevel = 0;
     game.elapsedSeconds = 0;
     game.fanDuty = 0;
@@ -117,8 +129,11 @@ void startGame(void)
 {
     game.handDistance = readQualifiedHandDistance();
     game.pumpCount = 0;
-    game.airLevel = GAME_CONTROLLER_DEV ? AIR_MAXIMUM : AIR_AT_START;
-    writeAirLEDs(game.airLevel / AIR_PER_LED);
+    game.airLevel = AIR_AT_START;
+    airRemaining = AIR_AT_START * AIR_BUDGET_PER_PERCENT;
+    gameStartTime = readTimer2();
+    lastAirTime = gameStartTime;
+    writeAirLEDs(airLEDCount());
     writeMotorPower(MOTOR_PLAY_POWER);
     game.elapsedSeconds = 0;
     game.result = IN_PROGRESS;
@@ -132,6 +147,7 @@ void stopGame(enum GameResult result)
 {
     refreshSensors();
     game.pumpCount = 0;
+    airRemaining = 0;
     game.airLevel = 0;
     game.result = result;
     applyGameFan();
@@ -146,12 +162,14 @@ void addAir(void)
     if(game.pumpCount >= PUMPS_PER_AIR_LED)
     {
         game.pumpCount = 0;
+        airRemaining += AIR_PER_LED * AIR_BUDGET_PER_PERCENT;
+        if(airRemaining > AIR_FULL_BUDGET) airRemaining = AIR_FULL_BUDGET;
         game.airLevel = game.airLevel + AIR_PER_LED;
         if(game.airLevel > AIR_MAXIMUM)
         {
             game.airLevel = AIR_MAXIMUM;
         }
-        writeAirLEDs(game.airLevel / AIR_PER_LED);
+        writeAirLEDs(airLEDCount());
         applyGameFan();
     }
 }
@@ -162,23 +180,28 @@ void updateFan(uint32_t handDistance)
     applyGameFan();
 }
 
-void decayAir(uint32_t seconds)
+static void updateAir(uint32_t now)
 {
-    uint32_t airUsed;
+    // Charge the PWM that was actually applied during the preceding interval.
+    uint64_t used = (uint64_t)readFanDuty() * (now - lastAirTime);
+    lastAirTime = now;
+    game.elapsedSeconds = (now - gameStartTime) / 1000000U;
+    if(used == 0 || airRemaining == 0) return;
 
-    game.elapsedSeconds = game.elapsedSeconds + seconds;
-    if(GAME_CONTROLLER_DEV) return;
-    airUsed = seconds * AIR_DRAIN_PER_SECOND;
-    if(airUsed >= game.airLevel)
+    uint32_t previousLEDs = airLEDCount();
+    if(used >= airRemaining)
     {
+        airRemaining = 0;
         game.airLevel = 0;
+        stopHeightControl();
     }
     else
     {
-        game.airLevel = game.airLevel - airUsed;
+        airRemaining -= used;
+        while(airRemaining <= (game.airLevel - 1U) * AIR_BUDGET_PER_PERCENT)
+            game.airLevel--;
     }
-    writeAirLEDs(game.airLevel / AIR_PER_LED);
-    applyGameFan();
+    if(airLEDCount() != previousLEDs) writeAirLEDs(airLEDCount());
 }
 
 void printGameInstruction(void)
@@ -188,11 +211,6 @@ void printGameInstruction(void)
         return;
     }
     writeSerialText("Air Levitation Tower\r\n");
-#if GAME_CONTROLLER_DEV
-    writeSerialText("DEV: full air, untimed. Press START. x stops.\r\n");
-    writeSerialText("D: time_us,hand_cm,command_mm,ball_mm,request_rpm,tach_rpm,pwm_per_1000,air_pct,fan_state,hand_adc\r\n");
-    return;
-#endif
     writeSerialText("Start: press the external button. Serial: p=pump, t=timeout, x=stop, ?=help\r\n");
     writeSerialText("Full strokes per +");
     writeSerialNumber(AIR_PER_LED);
@@ -283,7 +301,16 @@ void printGameStatus(void)
     else
     {
         printGameResult();
+        writeSerialText(" | Ball: ");
+        writeSerialNumber(calculateBallDistanceMm(readFilteredBallSensor()));
+        writeSerialText(" mm");
+        if(readStartButton())
+            writeSerialText(" | PF15=0 (pressed)");
+        else
+            writeSerialText(" | PF15=1 (released)");
     }
+    writeSerialText(" | START presses=");
+    writeSerialNumber(startPressCount);
     writeSerialText(" | Hand: ");
     if(game.handDistance == 0)
     {
@@ -294,6 +321,20 @@ void printGameStatus(void)
         writeSerialNumber(game.handDistance);
         writeSerialText(" cm");
     }
+#if PRINT_SENSOR_DEBUG
+    writeSerialText(" | ADC hand=");
+    writeSerialNumber(readHandSensor());
+    writeSerialText(" ball=");
+    writeSerialNumber(readBallSensor());
+    writeSerialText(" filtered=");
+    writeSerialNumber(readFilteredBallSensor());
+    writeSerialText(" lever=");
+    writeSerialNumber(readLeverSensor());
+    writeSerialText(" | Clock START=");
+    writeSerialNumber(game.motorAtHome);
+    writeSerialText(" END=");
+    writeSerialNumber(game.motorAtEnd);
+#endif
     writeSerialText(" | Pump: ");
     writeSerialNumber(game.pumpCount);
     writeSerialText("/");
@@ -303,7 +344,7 @@ void printGameStatus(void)
     writeSerialText(" s | Air: ");
     writeSerialNumber(game.airLevel);
     writeSerialText("% | LEDs: ");
-    writeSerialNumber(game.airLevel / AIR_PER_LED);
+    writeSerialNumber(airLEDCount());
     writeSerialText("/");
     writeSerialNumber(AIR_LED_COUNT);
     writeSerialText(" | PWM: ");
@@ -320,25 +361,10 @@ void printGameStatus(void)
     writeSerialText("\r\n");
 }
 
-#if GAME_CONTROLLER_DEV
-static void printControllerSample(uint32_t sampleTime, uint32_t ballMm)
-{
-    if(game.result != IN_PROGRESS || !beginSerialMessage()) return;
-    const uint32_t values[] = {sampleTime, game.handDistance, game.requestedBallMm, ballMm,
-                               readFanTargetRPM(), game.fanRPM, readFanDuty(), game.airLevel,
-                               fanState, readHandSensor()};
-    writeSerialText("D");
-    for(uint32_t i = 0; i < sizeof(values) / sizeof(values[0]); i++)
-    {
-        writeSerialText(",");
-        writeSerialNumber(values[i]);
-    }
-    writeSerialText("\r\n");
-}
-#endif
 
 void executeService(struct Event event)
 {
+    if(game.result == IN_PROGRESS) updateAir(readTimer2());
     switch(event.type)
     {
         case LEVER_REACHED_MINIMUM:
@@ -364,9 +390,6 @@ void executeService(struct Event event)
                 controlBallHeight(event.value, event.time);
             else
                 stopHeightControl();
-#if GAME_CONTROLLER_DEV
-            printControllerSample(event.time, event.value);
-#endif
             break;
 
         case FAN_RPM_READY:
@@ -385,17 +408,19 @@ void executeService(struct Event event)
             break;
 
         case START_BUTTON_PRESSED:
+            startPressCount++;
+            runGameStateMachine(event);
+            break;
         case ROUND_PASSED:
         case ROUND_FAILED:
         case PUMP_COMPLETE:
-        case AIR_DECAY_TIMEOUT:
         case GAME_TIMEOUT:
         case STOP_REQUESTED:
             runGameStateMachine(event);
             break;
 
         case STATUS_TIMEOUT:
-            if(!GAME_CONTROLLER_DEV || game.result != IN_PROGRESS) printGameStatus();
+            printGameStatus();
             break;
 
         case HELP_REQUESTED:

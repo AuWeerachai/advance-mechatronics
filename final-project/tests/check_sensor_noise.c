@@ -31,8 +31,10 @@ void writeAirLEDs(uint32_t count) { assert(count <= 10); airLEDCount = count; }
 void initMotor(void) { motorPower = 0; }
 void writeMotorPower(int32_t power) { motorPower = power; }
 void initGpioA3AsAnalog(void) {}
-void initGpioC0AsAnalog(void) {}
-void initGpioC3AsAnalog(void) {}
+void initStartButtonPin(void) {}
+uint32_t startButtonPinPressed(void) { return 0; }
+void initGpioF4AsAnalog(void) {}
+void initGpioF5AsAnalog(void) {}
 void initGpioC9AsInput(void) {}
 void initGpioC8AsInput(void) {}
 uint32_t readGpioC8(void) { return motorHome; }
@@ -68,9 +70,9 @@ static void advance(uint32_t duration)
 
 static uint16_t rawAt(uint32_t cm)
 {
-    if(cm==TARGET_LED_1_DISTANCE_CM) return 2800;
-    if(cm==TARGET_LED_2_DISTANCE_CM) return 2300;
-    if(cm==TARGET_LED_3_DISTANCE_CM) return 1900;
+    if(cm==TARGET_LED_1_DISTANCE_CM) return BALL_TOP_ADC;
+    if(cm==TARGET_LED_2_DISTANCE_CM) return BALL_MIDDLE_ADC;
+    if(cm==TARGET_LED_3_DISTANCE_CM) return BALL_BOTTOM_ADC;
     assert(0); return 0;
 }
 
@@ -189,12 +191,10 @@ int main(void)
     // Each target at its calibration point, with +/-15 raw counts of noise.
     resetGame();
     const int32_t noise[] = {0, 15, -15, 7, -7, 2, -2};
-    const uint16_t targetRaw[] = {0, 2800, 2300, 1900};
     uint32_t noiseIndex = 0;
     while(readGameState() == PLAYING)
     {
-        uint32_t currentLED = readTargetCurrent()->activeLED;
-        adc[0] = (uint16_t)(targetRaw[currentLED] + noise[noiseIndex % 7]);
+        adc[0] = (uint16_t)(rawAt(readTargetCurrent()->distance) + noise[noiseIndex % 7]);
         adc[1] = (uint16_t)(SHARP_ADC_45_CM + noise[noiseIndex % 7]);
         noiseIndex++;
         advance(10000);
@@ -252,12 +252,12 @@ int main(void)
     printf("TOO_CLOSE_AMBIGUITY: the previously observed near-sensor raw value 1398 maps to %u cm.\n", calculateSharpDistanceCm(1398));
 
     resetGame();
-    queEvent(AIR_DECAY_TIMEOUT, 10); settle();
+    uint32_t airBeforeStroke = readGameStatus()->airLevel;
     adc[2] = 0; advance(10000);
     adc[2] = 4095; advance(10000);
     adc[2] = 0; advance(10000);
     assert(readGameStatus()->pumpCount == 1U % PUMPS_PER_AIR_LED);
-    assert(readGameStatus()->airLevel == (PUMPS_PER_AIR_LED == 1 ? 80U : 70U));
+    assert(readGameStatus()->airLevel >= airBeforeStroke - 1U);
     puts("LEVER_SPIKE: one full-scale spike followed by low counts as a stroke.");
 
     resetGame();

@@ -49,14 +49,13 @@ HEADERS = $(wildcard *.h src/*.h hardware/*.h hardware-edited/*.h)
 # Default target rule
 all: build/main.bin
 
-.PHONY: game-dev
-game-dev: build/game_dev.bin
+.PHONY: analog-scan
+analog-scan: build/analog_scan.bin
 
-build/game_dev.elf: $(C_SOURCES) $(S_SOURCES) $(HEADERS) linker.ld Makefile
-	mkdir -p build
-	$(CC) $(CFLAGS) -DGAME_CONTROLLER_DEV=1 $(LDFLAGS) $(C_SOURCES) $(S_SOURCES) -o $@
+build/analog_scan.elf: $(filter-out build/src/main.o,$(OBJECTS)) build/tests/analog_scan.o linker.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out build/src/main.o,$(OBJECTS)) build/tests/analog_scan.o -o $@
 
-build/game_dev.bin: build/game_dev.elf
+build/analog_scan.bin: build/analog_scan.elf
 	$(OBJCOPY) -O binary $< $@
 
 .PHONY: motion-bench

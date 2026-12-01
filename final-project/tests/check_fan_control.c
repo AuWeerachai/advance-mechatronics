@@ -46,7 +46,7 @@ int main(void)
     updateFanFromHand(20, 100); assert(duty == 531);
     updateFanFromHand(37, 100); assert(duty == 765);
     updateFanFromHand(54, 100); assert(duty == 1000);
-    updateFanFromHand(70, 30); assert(duty == 300);
+    updateFanFromHand(70, 1); assert(duty == 1000);
     updateFanFromHand(70, 0); assert(duty == 0);
     updateFanFromHand(0, 100); assert(duty == 0);
     setFanTargetRPM(1); assert(readFanTargetRPM() == FAN_MIN_RUNNING_RPM);

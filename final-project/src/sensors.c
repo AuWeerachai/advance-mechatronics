@@ -153,8 +153,8 @@ void initSensors(void)
 {
     // Configure the inputs and DMA destination before starting ADC conversion.
     initGpioA3AsAnalog();
-    initGpioC0AsAnalog();
-    initGpioC3AsAnalog();
+    initGpioF4AsAnalog();
+    initGpioF5AsAnalog();
     initGpioC8AsInput();
     initGpioC9AsInput();
     initStartButtonPin();
@@ -171,12 +171,12 @@ uint32_t readBallSensor(void)
 
 uint32_t readHandSensor(void)
 {
-    return (uint32_t)sensorReadings[1];  // CN11 pin 38 / PC0: raw hand sensor reading, 0-4095.
+    return (uint32_t)sensorReadings[1];  // CN12 pin 38 / PF4: raw hand sensor reading, 0-4095.
 }
 
 uint32_t readLeverSensor(void)
 {
-    return (uint32_t)sensorReadings[2];  // CN11 pin 37 / PC3: raw lever position, 0-4095.
+    return (uint32_t)sensorReadings[2];  // CN12 pin 36 / PF5: raw lever position, 0-4095.
 }
 
 uint32_t calculateSharpDistanceCm(uint32_t reading)

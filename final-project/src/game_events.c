@@ -20,8 +20,6 @@ static uint32_t previousMotorEnd;
 static uint32_t previousSensorTime;
 static uint32_t previousHeightTime;
 static uint32_t previousStatusTime;
-static uint32_t gameTimerRunning;
-static uint32_t previousAirTime;
 static uint32_t roundTimerRunning;
 static uint32_t roundTimerStart;
 static uint32_t roundTimerDuration;
@@ -63,20 +61,12 @@ void initEvents(void)
     previousSensorTime = now;
     previousHeightTime = now;
     previousStatusTime = now;
-    gameTimerRunning = 0;
     roundTimerRunning = 0;
     resetLeverChecker();
 }
 
-void startGameTimers(void)
+void stopRoundTimer(void)
 {
-    previousAirTime = readTimer2();
-    gameTimerRunning = 1;
-}
-
-void stopGameTimers(void)
-{
-    gameTimerRunning = 0;
     roundTimerRunning = 0;
 }
 
@@ -85,12 +75,11 @@ void startRoundTimer(enum EventType event, uint32_t startTime, uint32_t duration
     roundTimeoutEvent = event;
     roundTimerStart = startTime;
     roundTimerDuration = duration;
-    roundTimerRunning = !GAME_CONTROLLER_DEV;
+    roundTimerRunning = 1;
 }
 
 static void checkTimers(uint32_t now)
 {
-    uint32_t seconds;
     uint32_t ballTarget;
 
     if(roundTimerRunning != 0 && now - roundTimerStart >= roundTimerDuration)
@@ -107,15 +96,6 @@ static void checkTimers(uint32_t now)
             roundTimerRunning = 0;
         }
     }
-    if(gameTimerRunning != 0)
-    {
-        seconds = (now - previousAirTime) / 1000000;
-        if(seconds != 0 && queEvent(AIR_DECAY_TIMEOUT, seconds) != 0)
-        {
-            previousAirTime = previousAirTime + seconds * 1000000;
-        }
-    }
-
     if(now - previousStatusTime >= STATUS_PRINT_INTERVAL_US)
     {
         if(queEvent(STATUS_TIMEOUT, 0) != 0)
@@ -229,7 +209,7 @@ static void checkBallHeight(uint32_t now)
 
 enum EventType leverLimit(uint32_t reading)
 {
-    if(reading < PUMP_LOW_ADC) return LEVER_REACHED_MINIMUM;
+    if(reading <= PUMP_LOW_ADC) return LEVER_REACHED_MINIMUM;
     if(reading >= PUMP_HIGH_ADC) return LEVER_REACHED_MAXIMUM;
     return NO_EVENT;
 }
@@ -256,7 +236,7 @@ static void checkSerial(void)
             queEvent(PUMP_COMPLETE, 0);
             break;
         case 't':
-            if(!GAME_CONTROLLER_DEV) queEvent(GAME_TIMEOUT, 0);
+            queEvent(GAME_TIMEOUT, 0);
             break;
         case 'x':
             queEvent(STOP_REQUESTED, 0);

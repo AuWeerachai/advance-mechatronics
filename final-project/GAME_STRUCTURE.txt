@@ -21,7 +21,7 @@ serial.c/h      Buffered ready-only UART; no runtime UART wait loops.
 led.c/h         Air LED pin array and absolute updates of the first N LEDs.
 motor.c/h       Fan PWM and separate motor direction/enable PWM commands.
 ball_height_control.c/h  Map hand distance to ball position and correct the requested fan RPM.
-fan_control.c/h  Compare requested and measured RPM and limit PWM to available air.
+fan_control.c/h  Compare requested and measured RPM and adjust fan PWM.
 game_config.h   Game rules, target distances, sample intervals and air settings.
 config_output.h Fan and motor PWM, fan hand mapping, motor play power, LED counts
                 and serial status interval.
@@ -44,11 +44,11 @@ Game behavior with the default rules
    Every bounce restarts the stability timer. There is no delay or wait loop.
    The external PF15 button starts play when END is clear. The hand commands ball height.
 2. Start with 100% air, reset pump progress and choose a random target LED.
-3. REPOSITIONING lasts 100 seconds from the moment the target is selected.
+3. REPOSITIONING lasts 12 seconds from the moment the target is selected.
 4. At the reposition deadline, read the ball distance. Outside +/-3 cm or an
    invalid reading fails immediately and returns to WELCOME with zero fan duty.
-5. Otherwise enter HOLDING for the next full 4 seconds. Accumulate time within
-   +/-3 cm. The required total is 80%, or 3.2 seconds. Separate visits add up;
+5. Otherwise enter HOLDING for the next full 3 seconds. Accumulate time within
+   +/-3 cm. The required total is 80%, or 2.4 seconds. Separate visits add up;
    briefly leaving the range does not immediately fail the game.
 6. At the holding deadline, pass if accumulated time meets the requirement.
    Select another target and repeat. Passing all 5 rounds gives WON, returns
@@ -68,17 +68,18 @@ If the reposition deadline check runs more than BALL_SAMPLE_MAX_GAP_US late
 
 Pumping, air and hand control run during both round phases
 
-- Lever raw ADC <15 arms the stroke; >=170 reaches maximum; returning below15
-  completes one stroke. Holding an endpoint cannot count twice. Partial motion
+- Lever raw ADC <=2869 arms the stroke; >=3245 reaches the high zone; returning
+  to <=2869 completes one stroke. Holding an endpoint cannot count twice. Partial motion
   does not count. The simplified rule accepts min-max-min, including hesitations.
 - 1 complete stroke adds 10 percentage points of air, capped at 100%.
-- Air loses 3 percentage points per elapsed second. Pump progress resets after
-  each reward and when the game starts/stops, not at each target change.
+- Air use is the sum of applied fan duty times elapsed time. At the configured
+  reference PWM, 10 LEDs last 15 seconds without pumping. Zero PWM consumes no air.
+  Pump progress resets at each reward and at game start/stop.
 - With the hand absent or outside the calibrated 20–64 cm command range, the
   fan drive stays off. An invalid reading removes drive on its first check.
   Ten consecutive valid 10 ms samples enable it again.
   The height loop runs every 20 ms and the fan speed loop every 50 ms.
-  Available air caps actual PWM, including during spin-up.
+  Any air remaining permits full PWM. At zero air the fan stops.
 - Zero air stops the fan command but does not itself end the game. Pumping can
   restore air; the ball still has to meet its current round deadline.
 - The selected LED scores the ball against its physical height, within 30 mm.
@@ -92,6 +93,11 @@ At the starting position, 20 cm hand maps to 68.5 cm ball. At the other end,
 64 cm hand maps to 17.5 cm ball. Interpolate linearly between these endpoints:
     ball distance (cm) = 68.5 - (hand distance in cm - 20) * 51 / 44
 The midpoint is 42 cm hand and 43.0 cm ball. Raising the hand commands the ball to rise.
+The height PID starts from a 3950 RPM hover estimate. Its Kp/Ki/Kd at the
+bottom, middle and top LED commands are 32/9/9, 14/4/3 and 8/3/2.5.
+Between LEDs the game interpolates the gains using the commanded ball distance.
+The command filter is 1.6 s. The derivative uses up to 7 timed ball readings.
+Moving the command more than 3 cm from its last trim reset clears the integral.
 
 Serial
 
@@ -103,10 +109,10 @@ If the UART is busy, game processing continues and that status message is skippe
 
 Hardware integration pending
 
-The three LED centers are 239, 403 and 565 mm below the ball sensor face.
+The three LED centers are 239, 400 and 565 mm below the ball sensor face.
 The game uses distances from the replacement Sharp calibration for scoring.
 
-The air LEDs now follow the game air level: writeAirLEDs(airLevel / AIR_PER_LED).
+Each air LED represents up to 10% of the tank. The final LED goes out at zero.
 Each call sets all 10 outputs, following the corrected LED1-LED10 order in wiring/pin_assignments.txt.
 They start OFF, show 10 LEDs at game start, decrease with air use, increase when
 pumping, and turn OFF when the game ends. The common-ground LED connection in
@@ -171,11 +177,9 @@ The tach interrupt only updates its pulse count; the main loop posts RPM events.
 The interrupt does not access the event queue.
 
 Build: make
-For hand and fan measurements, build with make game-dev and flash build/game_dev.bin.
-The external button starts untimed play with 100% air. The END sensor and serial x
-still stop play, and fan feedback protection remains active. Run
-python3 -s tests/log_game_response.py to log hand, requested/measured ball distance,
-requested/measured fan RPM, PWM, and air. Flash build/main.bin to restore game rules.
+Flash build/main.bin. Arduino Serial Monitor at 115200 baud shows game status
+every 0.5 s. PRINT_SENSOR_DEBUG in src/game_config.h adds raw hand, ball and
+lever ADC, filtered ball ADC and both clock inputs to the status line.
 Local verification: python3 tests/run.py
 Tests cover EXTI routing and pulse counting, shared interrupt filtering,
 pulse/time wrap, button bounce/release/rearming and no button reads during play,

@@ -12,6 +12,7 @@ import fcntl
 import math
 from pathlib import Path
 import queue
+from statistics import median
 import termios
 import threading
 import time
@@ -37,6 +38,8 @@ KP = 20.0       # RPM / cm
 KI = 4.0        # RPM / (cm * second)
 KD = 11.0       # RPM / (cm / second)
 LED_PID = {}    # Optional absolute P, I and D gains for a bench target in cm.
+LED_SPEED_SAMPLES = 15
+LED_HOLD_TRIM = False
 D_FILTER_S = 0.12
 COMMAND_FILTER_S = 0.0
 D_NOTCH_HZ = 0.0
@@ -135,6 +138,7 @@ class PositionPID:
         self.notch_history = None
         self.far_target = None
         self.mean_error = 0.0
+        self.led_target = None
 
     def damping_speed(self, dt):
         if D_NOTCH_HZ == 0 or dt == 0:
@@ -153,6 +157,10 @@ class PositionPID:
 
     def update(self, target, distance, dt, rpm):
         gains = LED_PID.get(target)
+        hold_trim = LED_HOLD_TRIM and gains is not None
+        if hold_trim and target != self.led_target:
+            self.integral = 0.0
+        self.led_target = target
         # The sensor faces down: a ball below target has a larger distance.
         if self.reference is None or COMMAND_FILTER_S == 0.0:
             self.reference = target
@@ -173,9 +181,10 @@ class PositionPID:
             self.samples.append((self.sample_time, distance))
             if len(self.samples) >= 5:
                 # Fit a line to recent distances; one noisy sample has less influence.
-                center = sum(t for t, d in self.samples) / len(self.samples)
-                self.speed = sum((t - center) * (d - distance) for t, d in self.samples) / sum(
-                    (t - center) ** 2 for t, d in self.samples)
+                window = list(self.samples)[-LED_SPEED_SAMPLES:] if gains else self.samples
+                center = sum(t for t, d in window) / len(window)
+                self.speed = sum((t - center) * (d - distance) for t, d in window) / sum(
+                    (t - center) ** 2 for t, d in window)
         elif self.previous_distance is not None:
             slope = (distance - self.previous_distance) / dt
             self.speed += dt / (D_FILTER_S + dt) * (slope - self.speed)
@@ -196,7 +205,8 @@ class PositionPID:
             fraction = max(0.0, min(1.0, (distance - 40) / 10))
             damping += fraction * (FAR_KD - KD)
         p, i, d = gains if gains is not None else (self.gain_scale * KP, self.gain_scale * KI, damping)
-        base = hover_request(distance) + p * error + d * self.damping_speed(dt)
+        hover = hover_request(self.reference if hold_trim else distance)
+        base = hover + p * error + d * self.damping_speed(dt)
         integral_step = i * error * dt
         next_integral = self.integral + integral_step
         if far_tracking:
@@ -217,6 +227,11 @@ class PositionPID:
                     rise = max(0.0, (rpm - 4290) * 0.0175, -0.45 * self.speed)
                     overrun = max(0.0, rise - max(0.0, distance - target))
                     base -= weight * min(600, 65 * overrun)
+        elif hold_trim:
+            # Retain the learned hover correction through small crossings of the LED.
+            # Bound the error accumulated during a long approach.
+            trim_step = i * max(-6.0, min(6.0, error)) * dt if rpm else 0.0
+            next_integral = max(-450.0, min(450.0, self.integral + trim_step))
         elif self.motion_feedback:
             # The fan took about 0.44 s to complete 90% of a downward RPM step.
             # Unwind the stored correction when it would push the ball past its target.
@@ -275,7 +290,8 @@ def spin_up_fan(port, events, cancel):
     return "Stopped by user during spin-up."
 
 
-def run_sequence(port, writer, events, cancel, reset_step_integral=False, motion_feedback=False, adaptive=False):
+def run_sequence(port, writer, events, cancel, reset_step_integral=False, motion_feedback=False, adaptive=False,
+                 floor_limit_cm=None, middle_marks=None):
     if SPINUP:
         outcome = spin_up_fan(port, events, cancel)
         if outcome:
@@ -328,6 +344,8 @@ def run_sequence(port, writer, events, cancel, reset_step_integral=False, motion
         target = TARGETS_CM[index]
         step_time = elapsed - index * HOLD_SECONDS
         distance = distance_mm / 10 if distance_mm else None
+        if floor_limit_cm is not None and distance is not None and distance > floor_limit_cm:
+            distance = None
         # Above the closest calibrated point the Sharp can report a false descent.
         if distance is not None and distance < NEAR_CALIBRATION_LIMIT_CM:
             if near_limit_since is None:
@@ -343,7 +361,7 @@ def run_sequence(port, writer, events, cancel, reset_step_integral=False, motion
             if invalid_since is None:
                 invalid_since = elapsed
             if elapsed - invalid_since >= 0.3:
-                return "Ball ADC outside calibration for 0.3 s."
+                return "Ball distance outside the usable range for 0.3 s."
         else:
             invalid_since = None
             request = pid.update(target, distance, dt, rpm)
@@ -364,7 +382,21 @@ def run_sequence(port, writer, events, cancel, reset_step_integral=False, motion
             port.write(f"r{request}\n".encode())
             last_send = now
         row = (elapsed, target, distance, raw, adc, request, rpm, duty, step_time)
-        writer.writerow((*row, round(pid.gain_scale, 4)))
+        log_row = (*row, round(pid.gain_scale, 4))
+        if middle_marks is not None:
+            mark = ""
+            while not middle_marks.empty():
+                clicked = middle_marks.get()
+                if start_time <= clicked and abs(now - clicked) <= 0.1:
+                    mark = "middle"
+            if mark:
+                estimate = f"{distance:.1f} cm" if distance is not None else "out of range"
+                message = (f"At physical middle LED, {elapsed:.2f} s: raw ADC {raw}, "
+                           f"filtered ADC {adc}, Sharp estimate {estimate}.")
+                print(message, flush=True)
+                events.put(("stage", message))
+            log_row += (mark,)
+        writer.writerow(log_row)
         events.put((*row, pid.gain_scale) if adaptive else row)
         if int(elapsed) != last_print:
             last_print = int(elapsed)
@@ -377,12 +409,14 @@ def run_sequence(port, writer, events, cancel, reset_step_integral=False, motion
     return "Stopped by user."
 
 
-def wait_for_start(port, events, start, closing):
+def wait_for_start(port, events, start, closing, rest_check=False):
     port.reset_input_buffer()
     port.write(b"x")
     last_data = began = time.monotonic()
     distance_mode_requested = False
     first = True
+    resting = []
+    rest_check_start = None
     while not closing.is_set():
         fields = port.readline().split()
         now = time.monotonic()
@@ -395,20 +429,38 @@ def wait_for_start(port, events, start, closing):
             elif now - began > 15:
                 raise OSError("Fan did not confirm zero RPM and drive before the run.")
         if distance_mode_requested and len(fields) == 9 and fields[0] == b"D":
-            _, raw, adc, rpm, _, duty, mm, _ = map(int, fields[1:])
+            _, raw, adc, rpm, requested, duty, mm, _ = map(int, fields[1:])
             events.put((now - began, None, mm / 10 if mm else None, raw, adc, 0, rpm, duty, 0))
             last_data = now
             if first:
                 print(f"Live idle plot: ball ADC {raw}, {mm/10:.1f} cm, fan {rpm} RPM", flush=True)
                 first = False
             if start.is_set():
-                return True
+                if not rest_check:
+                    return True, None
+                if requested or duty or not mm:
+                    raise OSError("Resting sensor check needs valid distance with the fan off.")
+                if rest_check_start is None:
+                    rest_check_start = now
+                if now - rest_check_start > 15:
+                    raise OSError("Fan did not remain at zero RPM for the resting sensor check.")
+                if rpm:
+                    resting.clear()
+                    continue
+                resting.append(mm / 10)
+                if len(resting) == 75:
+                    readings = sorted(resting)
+                    print(f"Fan off: median {readings[37]:.1f} cm; central 90% {readings[3]:.1f}–{readings[71]:.1f} cm.", flush=True)
+                    if readings[71] - readings[3] > 4:
+                        raise OSError("Resting ball readings span over 4 cm. Fan remains off.")
+                    return True, readings[71] + 3
         if now - last_data > 1:
             raise OSError("No calibrated demo telemetry. Check the USB port and bench firmware.")
-    return False
+    return False, None
 
 
-def run_hardware(events, start, cancel, closing, once=False, reset_step_integral=False, motion_feedback=False, adaptive=False):
+def run_hardware(events, start, cancel, closing, once=False, reset_step_integral=False, motion_feedback=False, adaptive=False,
+                 rest_check=False, middle_marks=None):
     project = Path(__file__).resolve().parents[1]
     folder = project / "build/fan_logs"
     try:
@@ -418,7 +470,8 @@ def run_hardware(events, start, cancel, closing, once=False, reset_step_integral
             outcome = "Fan off. Ready to start."
             while not closing.is_set():
                 events.put(("idle", outcome))
-                if not wait_for_start(port, events, start, closing):
+                ready, floor_limit_cm = wait_for_start(port, events, start, closing, rest_check)
+                if not ready:
                     return
                 start.clear()
                 events.put(("running", ""))
@@ -427,10 +480,12 @@ def run_hardware(events, start, cancel, closing, once=False, reset_step_integral
                     path = folder / datetime.now().strftime("demo_cm_%Y%m%d_%H%M%S_%f.csv")
                     with path.open("x", buffering=1) as log:
                         writer = csv.writer(log)
-                        writer.writerow(("time_s","target_cm","distance_cm","raw_adc","filtered_adc",
-                                         "request_rpm","rpm","duty_per_1000","step_elapsed_s","height_gain_scale"))
+                        header = ("time_s","target_cm","distance_cm","raw_adc","filtered_adc",
+                                  "request_rpm","rpm","duty_per_1000","step_elapsed_s","height_gain_scale")
+                        writer.writerow(header + (("physical_led",) if middle_marks is not None else ()))
                         print(f"Log: {path}", flush=True)
-                        outcome = run_sequence(port, writer, events, cancel, reset_step_integral, motion_feedback, adaptive)
+                        outcome = run_sequence(port, writer, events, cancel, reset_step_integral,
+                                               motion_feedback, adaptive, floor_limit_cm, middle_marks)
                 finally:
                     try:
                         stopped = verify_fan_stopped(port.fileno())
@@ -449,12 +504,68 @@ def run_hardware(events, start, cancel, closing, once=False, reset_step_integral
         events.put(("offline", str(exc)))
 
 
+def observe_ball(events, marks, closing):
+    from measure_hover_rpm import receive
+    folder = Path(__file__).resolve().parents[1] / "build/fan_logs"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / datetime.now().strftime("ball_led_alignment_%Y%m%d_%H%M%S.csv")
+    try:
+        with serial.Serial(PORT, 115200, timeout=.1, write_timeout=.25, exclusive=True) as port:
+            port.reset_input_buffer()
+            if not verify_fan_stopped(port.fileno())["confirmed"]:
+                raise OSError("Could not confirm zero fan speed and drive.")
+            port.write(b"d")
+            window = deque(maxlen=50)
+            last_print = -3
+            began = time.monotonic()
+            with path.open("x", buffering=1) as log:
+                writer = csv.writer(log)
+                writer.writerow(("time", "physical_led", "raw_adc_median", "raw_adc_min",
+                                 "raw_adc_max", "filtered_adc_median", "reported_cm_median"))
+                print(f"Alignment captures: {path}", flush=True)
+                events.put(("idle", "Hold the ball center at the marked height for one second, then click its button."))
+                try:
+                    while not closing.is_set():
+                        s = receive(port, b"D")
+                        if s.rpm or s.duty or s.applied:
+                            raise OSError("Expected zero fan speed and drive.")
+                        t = time.monotonic() - began
+                        window.append(s)
+                        cm = s.mm / 10 if s.mm else None
+                        events.put((t, None, cm, s.raw, s.adc, 0, 0, 0, 0))
+                        if t-last_print>=3:
+                            print(f"{t:.1f} s | raw ADC {s.raw} | filtered ADC {s.adc} | measured {cm} cm", flush=True)
+                            last_print=t
+                        if len(window)==50 and not marks.empty():
+                            label = marks.get()
+                            raw = [v.raw for v in window]
+                            dist = median(v.mm for v in window)/10 if all(v.mm for v in window) else None
+                            writer.writerow((datetime.now().isoformat(), label, median(raw), min(raw), max(raw),
+                                             median(v.adc for v in window), dist))
+                            msg = (f"{label} marked. Median raw ADC {median(raw):g}, "
+                                   f"median filtered ADC {median(v.adc for v in window):g}, reported distance {dist} cm.")
+                            print(msg, flush=True)
+                            events.put(("idle", msg))
+                finally:
+                    port.write(b"x")
+    except (OSError, ValueError, RuntimeError) as exc:
+        events.put(("offline", str(exc)))
+        print(f"Alignment monitor: {exc}", flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--start", action="store_true")
     parser.add_argument("--once", action="store_true", help="Release the board after one run and keep its plot visible.")
+    parser.add_argument("--observe-ball", action="store_true", help="Read the ball with the fan off and mark physical LED positions.")
+    parser.add_argument("--mark-middle", action="store_true", help="Mark the instant the ball crosses the physical middle LED during a run.")
+    parser.add_argument("--rest-check", action="store_true", help="Measure the ball on its support and reject readings below the tube during the run.")
     parser.add_argument("--targets-cm", type=float, nargs="+", default=TARGETS_CM)
     parser.add_argument("--step-seconds", type=float, default=HOLD_SECONDS)
+    parser.add_argument("--led-speed-samples", type=int, choices=range(5, 16), default=15,
+                        help="Samples for velocity feedback at LED targets with explicit gains.")
+    parser.add_argument("--led-hold-trim", action="store_true",
+                        help="Use the command's hover speed and retain integral trim through LED crossings.")
     parser.add_argument("--led-pid", type=float, nargs=4, action="append", default=[],
                         metavar=("CM","KP","KI","KD"), help="Use these gains when this LED is commanded.")
     parser.add_argument("--kp", type=float, default=KP)
@@ -477,6 +588,8 @@ if __name__ == "__main__":
     if not 1 <= args.step_seconds <= 60:
         parser.error("Choose 1–60 seconds per target.")
     HOLD_SECONDS = args.step_seconds
+    LED_SPEED_SAMPLES = args.led_speed_samples
+    LED_HOLD_TRIM = args.led_hold_trim
     for cm, p, i, d in args.led_pid:
         if cm not in args.targets_cm or not all(math.isfinite(x) and x >= 0 for x in (p,i,d)):
             parser.error("LED gains must be finite, nonnegative and paired with a commanded height.")
@@ -510,8 +623,25 @@ if __name__ == "__main__":
     closing = threading.Event()
     if args.start:
         start.set()
-    plot = DemoPlot(root, events, start, cancel, len(TARGETS_CM) * HOLD_SECONDS)
-    worker = threading.Thread(target=run_hardware, args=(events, start, cancel, closing, args.once, args.reset_step_integral, args.motion_feedback, args.adaptive))
+    plot = DemoPlot(root, events, start, cancel, len(TARGETS_CM) * HOLD_SECONDS, plot_adc=args.observe_ball)
+    if args.observe_ball:
+        root.title("Ball Sharp calibration — fan off")
+        plot.start.pack_forget()
+        plot.stop.pack_forget()
+        marks = queue.SimpleQueue()
+        for led in ("bottom", "middle", "10 cm above middle", "top"):
+            tk.Button(plot.start.master, text=f"Mark {led}", command=lambda name=led: marks.put(name)).pack(side="right")
+        worker = threading.Thread(target=observe_ball, args=(events, marks, closing))
+    else:
+        middle_marks = None
+        if args.mark_middle:
+            middle_marks = queue.SimpleQueue()
+            def mark_middle(event=None):
+                middle_marks.put(time.monotonic())
+            tk.Button(plot.start.master, text="Ball at middle LED (M)", command=mark_middle).pack(side="right")
+            root.bind("<KeyPress-m>", mark_middle)
+        worker = threading.Thread(target=run_hardware, args=(events, start, cancel, closing, args.once,
+                                  args.reset_step_integral, args.motion_feedback, args.adaptive, args.rest_check, middle_marks))
     worker.start()
     try:
         root.mainloop()

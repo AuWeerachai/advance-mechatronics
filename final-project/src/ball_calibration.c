@@ -4,14 +4,13 @@
 static const struct
 {
     int32_t adc;
-    int32_t backDistanceMm;
+    int32_t faceDistanceMm;
 } ballCalibration[] = {
-    {BALL_ADC_BACK_20_CM, 200},
-    {BALL_ADC_BACK_30_CM, 300},
-    {BALL_ADC_BACK_40_CM, 400},
-    {BALL_ADC_BACK_50_CM, 500},
-    {BALL_ADC_BACK_60_CM, 600},
-    {BALL_ADC_BACK_70_CM, 700}
+    {BALL_ADC_BACK_20_CM, 200 - BALL_SENSOR_DEPTH_MM},
+    {BALL_TOP_ADC, BALL_TOP_DISTANCE_MM},
+    {BALL_MIDDLE_ADC, BALL_MIDDLE_DISTANCE_MM},
+    {BALL_BOTTOM_ADC, BALL_BOTTOM_DISTANCE_MM},
+    {BALL_ADC_BACK_70_CM, 700 - BALL_SENSOR_DEPTH_MM}
 };
 
 uint32_t calculateBallDistanceMm(uint32_t reading)
@@ -31,8 +30,8 @@ uint32_t calculateBallDistanceMm(uint32_t reading)
         i++;
     }
     adcSpan = ballCalibration[i].adc - ballCalibration[i + 1].adc;
-    distanceSpan = ballCalibration[i + 1].backDistanceMm - ballCalibration[i].backDistanceMm;
-    distance = ballCalibration[i].backDistanceMm * adcSpan
+    distanceSpan = ballCalibration[i + 1].faceDistanceMm - ballCalibration[i].faceDistanceMm;
+    distance = ballCalibration[i].faceDistanceMm * adcSpan
                + (ballCalibration[i].adc - (int32_t)reading) * distanceSpan;
-    return (uint32_t)((distance + adcSpan / 2) / adcSpan - BALL_SENSOR_DEPTH_MM);
+    return (uint32_t)((distance + adcSpan / 2) / adcSpan);
 }

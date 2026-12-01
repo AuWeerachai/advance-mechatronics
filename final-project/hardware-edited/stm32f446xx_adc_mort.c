@@ -2,7 +2,7 @@
 #include "stm32f446xx_rcc_mort.h"
 #include "stm32f446xx_timer_mort.h"
 
-// Final project: A0/PA3 = ball, PC0 = hand, PC3 = pumping lever.
+// Final project: A0/PA3 = ball, PF4 = hand, PF5 = pumping lever.
 // STM32 RM0390: ADC3 register map and regular conversion sequence.
 #define ADC3_BASE_ADDRESS ((uint32_t)0x40012200)
 #define ADC3_SR_REGISTER (ADC3_BASE_ADDRESS + 0x00)
@@ -51,14 +51,14 @@ void initADC3(void)
 
     reg_pointer = (volatile uint32_t *)ADC3_SQR3_REGISTER;
     *reg_pointer = (uint32_t)0x0003;                 // Slot 1, bits 4:0 = 00011: channel 3, PA3, ball.
-    *reg_pointer = *reg_pointer | (uint32_t)0x0140;   // Slot 2, bits 9:5 = 01010: channel 10, PC0, hand.
-    *reg_pointer = *reg_pointer | (uint32_t)0x3400;   // Slot 3, bits 14:10 = 01101: channel 13, PC3, lever.
+    *reg_pointer = *reg_pointer | (uint32_t)0x01C0;   // Slot 2, bits 9:5 = 01110: channel 14, PF4, hand.
+    *reg_pointer = *reg_pointer | (uint32_t)0x3C00;   // Slot 3, bits 14:10 = 01111: channel 15, PF5, lever.
 
     reg_pointer = (volatile uint32_t *)ADC3_SMPR2_REGISTER;
     *reg_pointer = (uint32_t)0xE00; // Channel 3: 480 sample cycles.
 
     reg_pointer = (volatile uint32_t *)ADC3_SMPR1_REGISTER;
-    *reg_pointer = (uint32_t)0xE07; // Channels 10 and 13: 480 sample cycles each.
+    *reg_pointer = (uint32_t)0x3F000; // Channels 14 and 15: 480 sample cycles each.
 
     reg_pointer = (volatile uint32_t *)ADC3_SR_REGISTER;
     *reg_pointer = 0;

@@ -88,8 +88,8 @@ uint32_t startButtonPinPressed(void)
 #define GPIO_9_AFR2_SET_ALL ((uint32_t)0xF0)
 #define GPIO_9_AFR2_AF7 ((uint32_t)0x70)
 #define GPIO_PA3_MODE_MASK ((uint32_t)0xC0)
-#define GPIO_PC0_MODE_MASK ((uint32_t)0x3)
-#define GPIO_PC3_MODE_MASK ((uint32_t)0xC0)
+#define GPIO_PF4_MODE_MASK ((uint32_t)0x300)
+#define GPIO_PF5_MODE_MASK ((uint32_t)0xC00)
 #define PORTC_MODER_PIN9_MASK ((uint32_t)0x000C0000)
 #define PORTC_PUPDR_PIN9_MASK ((uint32_t)0x000C0000)
 #define PORTC_PUPDR_PIN9_PULLUP ((uint32_t)0x00040000)
@@ -188,30 +188,30 @@ void initGpioA3AsAnalog(void)
     *reg_pointer = *reg_pointer & ~GPIO_PA3_MODE_MASK; // No internal pull.
 }
 
-// Hand Sharp output: CN11 pin 38 / PC0, ADC3 channel 10.
-void initGpioC0AsAnalog(void)
+// Hand Sharp output: CN12 pin 38 / PF4, ADC3 channel 14.
+void initGpioF4AsAnalog(void)
 {
     volatile uint32_t * reg_pointer;
 
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOC, ENABLE);
-    reg_pointer = (volatile uint32_t *)PORTC_MODER_REGISTER;
-    *reg_pointer = *reg_pointer & ~GPIO_PC0_MODE_MASK;
-    *reg_pointer = *reg_pointer | GPIO_PC0_MODE_MASK;  // PC0 mode = 11, analog.
-    reg_pointer = (volatile uint32_t *)PORTC_PUPDR_REGISTER;
-    *reg_pointer = *reg_pointer & ~GPIO_PC0_MODE_MASK; // No internal pull.
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOF, ENABLE);
+    reg_pointer = (volatile uint32_t *)PORTF_MODER_REGISTER;
+    *reg_pointer = *reg_pointer & ~GPIO_PF4_MODE_MASK;
+    *reg_pointer = *reg_pointer | GPIO_PF4_MODE_MASK;  // PF4 mode = 11, analog.
+    reg_pointer = (volatile uint32_t *)PORTF_PUPDR_REGISTER;
+    *reg_pointer = *reg_pointer & ~GPIO_PF4_MODE_MASK; // No internal pull.
 }
 
-// Pumping lever wiper: CN11 pin 37 / PC3, ADC3 channel 13.
-void initGpioC3AsAnalog(void)
+// Pumping lever wiper: CN12 pin 36 / PF5, ADC3 channel 15.
+void initGpioF5AsAnalog(void)
 {
     volatile uint32_t * reg_pointer;
 
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOC, ENABLE);
-    reg_pointer = (volatile uint32_t *)PORTC_MODER_REGISTER;
-    *reg_pointer = *reg_pointer & ~GPIO_PC3_MODE_MASK;
-    *reg_pointer = *reg_pointer | GPIO_PC3_MODE_MASK; // Bits 7:6 = 11: analog.
-    reg_pointer = (volatile uint32_t *)PORTC_PUPDR_REGISTER;
-    *reg_pointer = *reg_pointer & ~GPIO_PC3_MODE_MASK; // No internal pull.
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOF, ENABLE);
+    reg_pointer = (volatile uint32_t *)PORTF_MODER_REGISTER;
+    *reg_pointer = *reg_pointer & ~GPIO_PF5_MODE_MASK;
+    *reg_pointer = *reg_pointer | GPIO_PF5_MODE_MASK; // Bits 11:10 = 11: analog.
+    reg_pointer = (volatile uint32_t *)PORTF_PUPDR_REGISTER;
+    *reg_pointer = *reg_pointer & ~GPIO_PF5_MODE_MASK; // No internal pull.
 }
 
 // Clock END sensor: CN8 pin 4 / PC9 (D44).

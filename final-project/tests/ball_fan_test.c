@@ -60,7 +60,7 @@ static void updateBallHold(uint32_t now, uint32_t adc, uint32_t band)
     {
         return;
     }
-    center = holdTarget == 1 ? BALL_TEST_TOP_ADC
+    center = holdTarget == 1 ? BALL_TOP_ADC
              : holdTarget == 2 ? BALL_MIDDLE_ADC : BALL_BOTTOM_ADC;
     ceiling = holdTarget == 3 ? 2500 : holdTarget == 2 ? 3100 : 3150;
     if(adc < 500 || adc >= ceiling || elapsed > 3 * BALL_TEST_CONTROL_US)
@@ -251,7 +251,7 @@ int main(void)
         if(now - previousBallTime >= SENSOR_CHECK_INTERVAL_US)
         {
             previousBallTime = now;
-            ballTarget = updateBallFilter(readBallSensor());
+            ballTarget = updateGameBallFilter(readBallSensor());
             ballADC = readFilteredBallSensor();
             writeTargetLED(1, ballTarget == 1);
             writeTargetLED(2, ballTarget == 2);

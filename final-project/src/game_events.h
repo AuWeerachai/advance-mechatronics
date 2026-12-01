@@ -17,7 +17,6 @@ enum EventType
     PUMP_COMPLETE,
     MOTOR_HOME_CHANGED,
     MOTOR_END_CHANGED,
-    AIR_DECAY_TIMEOUT,
     GAME_TIMEOUT,
     REPOSITION_TIMEOUT,
     HOLDING_TIMEOUT,
@@ -41,8 +40,7 @@ struct Event
 void initEvents(void);
 void resetStartButton(void);
 void checkEvents(void);
-void startGameTimers(void);
-void stopGameTimers(void);
+void stopRoundTimer(void);
 enum EventType leverLimit(uint32_t reading);
 void resetLeverChecker(void);
 void refreshSensors(void);

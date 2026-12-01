@@ -36,8 +36,8 @@ int main(void)
         if(now - lastSample >= SENSOR_CHECK_INTERVAL_US)
         {
             lastSample = now;
-            lever = readLeverSensor();  // PC3, CN11 pin 37
-            hand = readHandSensor();    // PC0, CN11 pin 38
+            lever = readLeverSensor();  // PF5, CN12 pin 36
+            hand = readHandSensor();    // PF4, CN12 pin 38
             if(advancePumpStroke(&state, leverLimit(lever)))
             {
                 strokes++;

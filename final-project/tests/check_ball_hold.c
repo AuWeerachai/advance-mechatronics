@@ -20,7 +20,7 @@ int main(void)
     {
         testTime = UINT32_MAX - 1000000;
         testBand = target;
-        testADC = target == 1 ? 2850 : target == 2 ? 2380 : 1950;
+        testADC = target == 1 ? BALL_TOP_ADC : target == 2 ? BALL_MIDDLE_ADC : BALL_BOTTOM_ADC;
         startBallHold(target);
         for(unsigned i=0;i<40;i++)
         {

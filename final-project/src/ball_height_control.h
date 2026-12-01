@@ -11,6 +11,7 @@
 
 uint32_t handToBallDistanceMm(uint32_t handCm);
 void resetBallHeightControl(void);
+void skipBallHeightSample(uint32_t now);
 uint32_t requestHeightRPM(uint32_t targetMm, uint32_t measuredMm, uint32_t rpm,
                           uint32_t now, uint32_t airLimited);
 

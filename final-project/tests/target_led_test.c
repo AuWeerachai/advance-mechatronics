@@ -46,7 +46,7 @@ int main(void)
         {
             previousSample = now;
             reading = readBallSensor();
-            ballTarget = updateBallFilter(reading);
+            ballTarget = updateGameBallFilter(reading);
             distance = calculateBallDistanceMm(readFilteredBallSensor());
             topOn = ballTarget == 1;
             middleOn = ballTarget == 2;

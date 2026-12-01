@@ -1,12 +1,10 @@
 #include "config_output.h"
 #include "fan_control.h"
 #include "motor.h"
-#include "game_config.h"
 #include "stm32f446xx_timer_mort.h"
 
 static uint32_t targetRPM;
 static uint32_t fanDuty;
-static uint32_t dutyLimit;
 static uint32_t previousControlTime;
 static int32_t integralError;
 static uint32_t previousMeasuredRPM;
@@ -43,23 +41,12 @@ void initFanControl(void)
 {
     targetRPM = 0;
     fanDuty = 0;
-    dutyLimit = FAN_DUTY_SCALE;
     integralError = 0;
     previousMeasuredRPM = 0;
     fanStarting = 0;
     previousControlTime = readTimer2();
     targetChangeTime = previousControlTime;
     writeFanDuty(0);
-}
-
-void setFanDutyLimit(uint32_t limit)
-{
-    dutyLimit = limit > FAN_DUTY_SCALE ? FAN_DUTY_SCALE : limit;
-    if(fanDuty > dutyLimit)
-    {
-        fanDuty = dutyLimit;
-        writeFanDuty(fanDuty);
-    }
 }
 
 uint32_t setFanTargetRPM(uint32_t rpm)
@@ -88,7 +75,6 @@ uint32_t setFanTargetRPM(uint32_t rpm)
             fanStarting = 1;
             // Start immediately. While running, updateFanRPM owns the PWM.
             fanDuty = estimateFanDuty(rpm);
-            if(fanDuty > dutyLimit) fanDuty = dutyLimit;
             writeFanDuty(fanDuty);
         }
         if((rpm > targetRPM && rpm - targetRPM >= FAN_LARGE_TARGET_CHANGE_RPM)
@@ -140,7 +126,6 @@ uint32_t updateFanRPM(uint32_t measuredRPM)
         fanStarting = 1;
         previousMeasuredRPM = 0;
         fanDuty = estimateFanDuty(targetRPM);
-        if(fanDuty > dutyLimit) fanDuty = dutyLimit;
         writeFanDuty(fanDuty);
         return fanDuty;
     }
@@ -196,14 +181,14 @@ uint32_t updateFanRPM(uint32_t measuredRPM)
     output = (int32_t)estimateFanDuty(targetRPM) + error / FAN_KP_DIVISOR
              + nextIntegral / FAN_KI_DIVISOR - derivative;
     // Do not accumulate more correction when PWM is already at its limit.
-    if(!((output > (int32_t)dutyLimit && error > 0)
+    if(!((output > (int32_t)FAN_DUTY_SCALE && error > 0)
          || (output < 0 && error < 0)))
     {
         integralError = nextIntegral;
     }
-    if(output > (int32_t)dutyLimit)
+    if(output > (int32_t)FAN_DUTY_SCALE)
     {
-        output = (int32_t)dutyLimit;
+        output = (int32_t)FAN_DUTY_SCALE;
     }
     if(output < 0)
     {
@@ -231,18 +216,7 @@ uint32_t calculateHandFanDuty(uint32_t handDistance, uint32_t minimumDuty)
 uint32_t updateFanFromHand(uint32_t handDistance, uint32_t airLevel)
 {
     uint32_t minimumDuty = estimateFanDuty(FAN_GAME_START_RPM);
-    uint32_t airLimit;
-
-    if(airLevel > AIR_MAXIMUM)
-    {
-        airLevel = AIR_MAXIMUM;
-    }
-    airLimit = airLevel * FAN_DUTY_SCALE / AIR_MAXIMUM;
-    fanDuty = calculateHandFanDuty(handDistance, minimumDuty);
-    if(fanDuty > airLimit)
-    {
-        fanDuty = airLimit;
-    }
+    fanDuty = airLevel ? calculateHandFanDuty(handDistance, minimumDuty) : 0;
     writeFanDuty(fanDuty);
     return fanDuty;
 }

@@ -16,8 +16,8 @@ static uint32_t now, gpioInit, clockInit, events, lastRPM;
 static uint32_t acceptEvent = 1, pulseDuringPost;
 
 void initGpioA3AsAnalog(void) {}
-void initGpioC0AsAnalog(void) {}
-void initGpioC3AsAnalog(void) {}
+void initGpioF4AsAnalog(void) {}
+void initGpioF5AsAnalog(void) {}
 void initGpioC8AsInput(void) {}
 void initGpioC9AsInput(void) {}
 uint32_t readGpioC8(void) { return 0; }

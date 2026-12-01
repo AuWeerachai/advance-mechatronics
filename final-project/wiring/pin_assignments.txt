@@ -112,11 +112,11 @@ Fan PWM and tach response were verified on 2026-11-29. The yellow tach wire
 connects directly to PD12; its internal 3.3 V pull-up is enabled.
 Fan power is external 12 V, with its ground connected to Nucleo ground.
 In the game, hand distance from 20 to 64 cm commands ball distance from 68.5 to 17.5 cm.
-The PD12 tachometer closes the fan speed loop. Air caps PE9 PWM.
+The PD12 tachometer closes the fan speed loop. PE9 has its full PWM range while any air remains.
 
-Pumping lever and hand Sharp (adjacent male pins on CN11)
-Lever wiper           PC3           CN11 pin 37      ADC3 channel 13
-Hand Sharp output     PC0           CN11 pin 38      ADC3 channel 10
+Pumping lever and hand Sharp (adjacent male pins on CN12)
+Lever wiper           PF5           CN12 pin 36      ADC3 channel 15
+Hand Sharp output     PF4           CN12 pin 38      ADC3 channel 14
 Lever outer terminals:
 3.3 V supply                        CN11 pin 16
 Ground                              CN11 pin 8
@@ -125,8 +125,8 @@ The blue wire on PF7 (CN11 pin 11) belongs to the motor board's RV1 wiper.
 All 3 game sensor readings use
 ADC3, with DMA2 Stream0 channel 2, in this order:
 1. PA3 / A0: ball SHARP, ADC3 channel 3
-2. PC0 / A1: hand SHARP, ADC3 channel 10
-3. PC3 / CN11 pin 37: pumping lever, ADC3 channel 13
+2. PF4 / CN12 pin 38: hand SHARP, ADC3 channel 14
+3. PF5 / CN12 pin 36: pumping lever, ADC3 channel 15
 The replacement ball Sharp accepts ADC 1200-3350 inclusive. Its distance is measured
 from the sensor face, 2.5 cm closer to the ball than the back ruler datum.
 
@@ -141,12 +141,10 @@ Middle targetLED_2     PE12          CN12 pin 49      Green wire
 Bottom targetLED_3     PE14          CN12 pin 51      Blue wire
 Driver GND                          Nucleo GND (for example CN12 pin 54)
 These are three consecutive odd-numbered positions on the male Morpho header.
-make target-led-test: top ON at ADC 2500-3200, bottom ON at ADC 1700-2100.
-Middle ON at ADC 2250-2450. All band endpoints are inclusive.
-These three LED bands were measured on 2026-11-29 with the previous ball sensor.
-Saved in src/config_sensor.h as BALL_TOP/MIDDLE/BOTTOM_ACCEPT_ADC_MIN/MAX.
-These are the accepted ball-target ADC bands, separate from the distance estimate.
-These ADC bands belong to the earlier bench sensor. The game checks calibrated distance.
+The bottom LED is at 56.5 cm from the sensor face (ADC 1900), and the top is at 23.9 cm (ADC 2900).
+The middle LED is 42.5 cm from the back, or 40.0 cm from the face. With the fan off and the
+ball centered on the green LED, the measured ADC was 2130.
+The target LED test and game both check the calibrated distance within ±3 cm of each center.
 This bench test does not run the game's target selection or holding timer.
 The shared sensors.c filter changes status after three consecutive matching inside/outside checks.
 Checks run every 10 ms. Before checking bands, discard the highest and lowest
@@ -167,13 +165,13 @@ The game starts from this button in WELCOME when the END sensor is clear.
 Pending signal assignments
 - Speaker signal to its amplifier
 
-Target center positions: top 23.9 cm, middle 40.3 cm, bottom 56.5 cm below the sensor face.
+Target center positions: top 23.9 cm, middle 40.0 cm, bottom 56.5 cm below the sensor face.
 The game confirms a match within 30 mm of the selected center.
 
 ST references
 UM1974, Table 21: connector pin names for NUCLEO-F446ZE
 https://www.st.com/resource/en/user_manual/dm00244518-stm32-nucleo-144-boards-mb1137-stmicroelectronics.pdf
-STM32F446xC/E datasheet: PC3 ADC3_IN13, PC0 ADC3_IN10, PF6 TIM10_CH1/AF3, PA3 ADC3_IN3
+STM32F446xC/E datasheet: PF5 ADC3_IN15, PF4 ADC3_IN14, PF6 TIM10_CH1/AF3, PA3 ADC3_IN3
 https://www.st.com/resource/en/datasheet/stm32f446vc.pdf
 RM0390: ADC3 register map, DMA2 request mapping, Timer 10 register map
 https://www.stmicroelectronics.com/resource/en/reference_manual/dm00135183.pdf
