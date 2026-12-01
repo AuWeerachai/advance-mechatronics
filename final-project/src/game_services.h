@@ -19,6 +19,7 @@ struct GameStatus
 {
     uint32_t handDistance;
     uint32_t ballDistance;
+    uint32_t requestedBallMm;
     uint32_t pumpCount;
     uint32_t airLevel;
     uint32_t elapsedSeconds;

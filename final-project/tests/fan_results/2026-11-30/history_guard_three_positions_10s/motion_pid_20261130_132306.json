@@ -1,0 +1,140 @@
+{
+  "outcome": "complete",
+  "events": [
+    {
+      "time_s": 21.659999999999627,
+      "event": "reset_integral",
+      "previous_target": "bottom",
+      "next_target": "middle",
+      "previous_integral_rpm": -76.08424186046334
+    },
+    {
+      "time_s": 39.10000100000051,
+      "event": "center_boost_start",
+      "adc": 2366,
+      "error_adc": 12.076923076922867,
+      "extra_rpm": 80
+    },
+    {
+      "time_s": 39.260001000000535,
+      "event": "center_boost_end",
+      "adc": 2362
+    },
+    {
+      "time_s": 49.2600010000021,
+      "event": "reset_integral",
+      "previous_target": "middle",
+      "next_target": "top",
+      "previous_integral_rpm": 218.7906788380863
+    },
+    {
+      "time_s": 49.2600010000021,
+      "event": "leaving_centered_middle",
+      "adc": 2368.6363636363635,
+      "rpm": 4177
+    },
+    {
+      "time_s": 52.180001000002555,
+      "event": "guard_dip",
+      "adc": 2390,
+      "peak_adc": 2430,
+      "limit_rpm": 4349,
+      "target": "top",
+      "reason": "dip"
+    },
+    {
+      "time_s": 52.940001000002674,
+      "event": "guard_recovered",
+      "adc": 2605
+    }
+  ],
+  "probes": [],
+  "results": [
+    {
+      "target": "bottom",
+      "hold_seconds": 10.019999999999786,
+      "end_s": 21.659999999999627,
+      "adc": 1961,
+      "measured_hold_rpm": 3873
+    },
+    {
+      "target": "middle",
+      "hold_seconds": 10.000000000001563,
+      "end_s": 49.2600010000021,
+      "adc": 2367
+    },
+    {
+      "target": "top",
+      "hold_seconds": 10.000000000001563,
+      "end_s": 62.94000100000424,
+      "adc": 2731
+    }
+  ],
+  "settings": {
+    "kp": 2.0,
+    "ki": 0.8,
+    "kd": 0.5,
+    "hover_rpm": 3950.0,
+    "control_interval_s": 0.02,
+    "targets": [
+      "bottom",
+      "middle",
+      "top"
+    ],
+    "derivative_filter_s": 0.03,
+    "hold_seconds": 10.0,
+    "target_distances_mm": {
+      "bottom": 565,
+      "middle": 403.0,
+      "top": 239
+    },
+    "host_median_samples": 1,
+    "setpoint_rate_mm_s": 0,
+    "rpm_rise_rate_per_s": 0,
+    "reset_integral_on_target_change": true,
+    "top_hold_gains": [
+      1.5,
+      0.3,
+      0.5,
+      4050.0
+    ],
+    "center_boost": {
+      "rpm": 80,
+      "duration": 0.15,
+      "wait_seconds": 1.0,
+      "cooldown_seconds": 1.0,
+      "window_seconds": 0.5,
+      "minimum_error_adc": 10,
+      "maximum_still_speed_adc": 20
+    },
+    "center_targets": [
+      "middle"
+    ],
+    "center_tolerance_adc": 25.0,
+    "center_window_seconds": 0.2,
+    "history_dip_guard": true,
+    "brake_sensor_dip": false,
+    "next_gains": [
+      3.0,
+      1.0,
+      0.5,
+      3950.0
+    ],
+    "integral_limit_rpm": 500.0,
+    "integral_rise_reset_mm": 0,
+    "rising_d_only": false,
+    "top_gains": [
+      0.8,
+      0.1,
+      1.5,
+      4200.0
+    ],
+    "fan_feedback_gain": 0
+  },
+  "stop_verification": {
+    "confirmed": true,
+    "rpm": 0,
+    "target_rpm": 0,
+    "duty": 0
+  }
+}

@@ -32,7 +32,7 @@ void initMotor(void) { motorPower = 0; }
 void writeMotorPower(int32_t power) { motorPower = power; }
 void initGpioA3AsAnalog(void) {}
 void initGpioC0AsAnalog(void) {}
-void initGpioF7AsAnalog(void) {}
+void initGpioC3AsAnalog(void) {}
 void initGpioC9AsInput(void) {}
 void initGpioC8AsInput(void) {}
 uint32_t readGpioC8(void) { return motorHome; }
@@ -111,13 +111,13 @@ int main(void)
     uint32_t badDuty = fanDuty;
     adc[1] = SHARP_ADC_45_CM; advance(10000);
     printf("HAND_DROPOUT: normal=%u, one bad sample=%u, recovered=%u (duty /1000)\n", goodDuty, badDuty, fanDuty);
-    assert(goodDuty == 500 && badDuty == 0 && fanDuty == 500);
+    assert(goodDuty == 875 && badDuty == 0 && fanDuty == 875);
 
     resetGame();
     advance(TARGET_REPOSITION_US - 10000);
     adc[0] = 4095; advance(10000);
-    assert(readCycleState()==HOLDING);
-    puts("BALL_DEADLINE_GLITCH: one outside sample at the deadline is ignored by the filter.");
+    assert(readGameStatus()->result==FAILED_REPOSITION);
+    puts("BALL_DEADLINE_GLITCH: out-of-range ADC at the deadline fails repositioning.");
 
     resetGame(); advance(TARGET_REPOSITION_US - (BALL_ADC_FILTER_SAMPLES + BALL_TARGET_CONFIRM_SAMPLES) * SENSOR_CHECK_INTERVAL_US);
     adc[0]=4095; advance((BALL_ADC_FILTER_SAMPLES + BALL_TARGET_CONFIRM_SAMPLES) * SENSOR_CHECK_INTERVAL_US);
@@ -138,7 +138,7 @@ int main(void)
         advance(10000);
     }
     assert(readTargetCurrent()->roundsPassed == 1);
-    printf("HOLD_10_PERCENT_DROPOUT: passed after %u ms; isolated glitches do not change confirmed status.\n", (now - holdStart) / 1000);
+    printf("HOLD_10_PERCENT_DROPOUT: passed after %u ms; isolated invalid samples receive no time credit.\n", (now - holdStart) / 1000);
 
     resetGame();
     adc[1] = SHARP_ADC_MIN; advance(10000);
@@ -252,10 +252,12 @@ int main(void)
     printf("TOO_CLOSE_AMBIGUITY: the previously observed near-sensor raw value 1398 maps to %u cm.\n", calculateSharpDistanceCm(1398));
 
     resetGame();
+    queEvent(AIR_DECAY_TIMEOUT, 10); settle();
     adc[2] = 0; advance(10000);
     adc[2] = 4095; advance(10000);
     adc[2] = 0; advance(10000);
-    assert(readGameStatus()->pumpCount == 1);
+    assert(readGameStatus()->pumpCount == 1U % PUMPS_PER_AIR_LED);
+    assert(readGameStatus()->airLevel == (PUMPS_PER_AIR_LED == 1 ? 80U : 70U));
     puts("LEVER_SPIKE: one full-scale spike followed by low counts as a stroke.");
 
     resetGame();

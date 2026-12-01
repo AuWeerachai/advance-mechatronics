@@ -1,0 +1,60 @@
+{
+  "outcome": "target timeout",
+  "results": [
+    {
+      "target": "prepare_middle",
+      "continuous_hold_s": 2.034,
+      "end_time_s": 12.534888000000027,
+      "measured_hover_rpm": 4200,
+      "hover_command_rpm": 4158,
+      "average_upward_speed_mm_s": -25.875262820594614
+    },
+    {
+      "target": "bottom",
+      "continuous_hold_s": 5.033,
+      "end_time_s": 22.749832000000154,
+      "measured_hover_rpm": 4140,
+      "hover_command_rpm": 4163,
+      "average_upward_speed_mm_s": -5.260195037270304
+    },
+    {
+      "target": "middle",
+      "continuous_hold_s": 5.044,
+      "end_time_s": 28.618031000000233,
+      "measured_hover_rpm": 4155,
+      "hover_command_rpm": 4158,
+      "average_upward_speed_mm_s": 2.2589403315552525
+    }
+  ],
+  "targets": [
+    [
+      "prepare_middle",
+      1,
+      2,
+      4158
+    ],
+    [
+      "bottom",
+      0,
+      3,
+      4135
+    ],
+    [
+      "middle",
+      1,
+      2,
+      4158
+    ],
+    [
+      "top",
+      2,
+      1,
+      4325
+    ]
+  ],
+  "maximum_rpm": 5150,
+  "cutoff_adc": 3200,
+  "target_timeout_s": 30,
+  "run_timeout_s": 75,
+  "airborne_punch_rpm": 4750
+}

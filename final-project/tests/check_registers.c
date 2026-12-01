@@ -11,6 +11,7 @@
 #include "sensors.h"
 #include "motor.h"
 #include "fan_control.h"
+#include "config_output.h"
 #include "led.h"
 
 #define REG(a) (*(volatile uint32_t *)(uintptr_t)(a))
@@ -51,21 +52,20 @@ int main(void)
         assert(calculateSharpDistanceCm(reading+1)<=distance);
     }
     puts("PASS: shared Sharp calibration points, interpolation, limits and monotonic response.");
-    assert(calculateBallDistanceMm(2915)==239);
-    assert(calculateBallDistanceMm(2380)==403);
-    assert(calculateBallDistanceMm(1950)==565);
-    assert(calculateBallDistanceMm(1940)==568);
-    assert(calculateBallDistanceMm(1960)==561);
-    assert(calculateBallDistanceMm(2165)==484);
-    assert(calculateBallDistanceMm(2930)==235);
-    assert(calculateBallDistanceMm(1939)==569);
-    assert(calculateBallDistanceMm(2931)==235);
-    assert(calculateBallDistanceMm(0)==1299 && calculateBallDistanceMm(4095)==0);
-    for(uint32_t reading=0;reading<4095;reading++)
+    assert(calculateBallDistanceMm(3295)==175);
+    assert(calculateBallDistanceMm(2670)==275);
+    assert(calculateBallDistanceMm(1978)==375);
+    assert(calculateBallDistanceMm(1620)==475);
+    assert(calculateBallDistanceMm(1350)==575);
+    assert(calculateBallDistanceMm(1250)==675);
+    assert(calculateBallDistanceMm(2324)==325);
+    assert(calculateBallDistanceMm(3350)==166 && calculateBallDistanceMm(1200)==725);
+    assert(calculateBallDistanceMm(3351)==0 && calculateBallDistanceMm(1199)==0);
+    for(uint32_t reading=1200;reading<3350;reading++)
     {
         assert(calculateBallDistanceMm(reading+1)<=calculateBallDistanceMm(reading));
     }
-    puts("PASS: separate ball calibration, end-segment extrapolation and monotonic response across all ADC readings.");
+    puts("PASS: ball face-distance calibration, interpolation and inclusive ADC limits.");
     assert(mmap((void *)0x40000000,0x30000,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED,-1,0) != MAP_FAILED);
     for(uint32_t seed=0;seed<128;seed++)
     {
@@ -73,10 +73,10 @@ int main(void)
         REG(0x40020000)=value;REG(0x4002000C)=value;
         REG(0x40020800)=value;REG(0x4002080C)=value;
         REG(0x40021400)=value;REG(0x4002140C)=value;
-        initGpioA3AsAnalog();initGpioC0AsAnalog();initGpioF7AsAnalog();
+        initGpioA3AsAnalog();initGpioC0AsAnalog();initGpioC3AsAnalog();
         assert(REG(0x40020000)==(value|0xC0));assert(REG(0x4002000C)==(value&~0xC0u));
-        assert(REG(0x40020800)==(value|0x03));assert(REG(0x4002080C)==(value&~0x03u));
-        assert(REG(0x40021400)==(value|0xC000));assert(REG(0x4002140C)==(value&~0xC000u));
+        assert(REG(0x40020800)==(value|0xC3));assert(REG(0x4002080C)==(value&~0xC3u));
+        assert(REG(0x40021400)==value && REG(0x4002140C)==value); // Sensor setup leaves PF7 alone.
         REG(0x40020800)=value;REG(0x4002080C)=value;
         REG(0x40021400)=value;REG(0x4002140C)=value;
         initGpioC8AsInput();initGpioC9AsInput();
@@ -107,8 +107,8 @@ int main(void)
     assert(REG(0x40026418)==0x4001224C);assert(REG(0x4002641C)==(uint32_t)(uintptr_t)readings);
     initADC3();
     assert(REG(0x40012204)==0x100);assert(REG(0x40012208)==0x703);
-    assert(REG(0x4001222C)==0x200000);assert(REG(0x40012234)==0x1543);
-    assert(REG(0x40012210)==0x38E00 && REG(0x4001220C)==0x07);
+    assert(REG(0x4001222C)==0x200000);assert(REG(0x40012234)==0x3543);
+    assert(REG(0x40012210)==0xE00 && REG(0x4001220C)==0xE07);
     startADC3();assert(REG(0x40012208)==0x40000703);
     assert(ahbClock&RCC_AHB1Periph_DMA2);assert(apbClock&RCC_APB2Periph_ADC3);
     initTimer2();
@@ -145,13 +145,14 @@ int main(void)
     assert((ahbClock&RCC_AHB1Periph_GPIOB)==0);
     assert(readTimer2()==123456 && REG(0x40000028)==89); // Fan init leaves the timebase alone.
 
-    const uint16_t adc[] = {3175,2435,1825,1780,1520,1360,1250,1180,1140,1130,3200,1129,3201,0,4095};
-    const uint32_t duty[] = {0,200,400,500,600,700,800,900,1000,1000,0,0,0,0,0};
+    const uint16_t adc[] = {3175,2435,2008,1825,1780,1520,1393,1392,1360,1250,1180,1140,1130,3200,1129,3201,0,4095};
+    const uint32_t duty[] = {531,668,765,806,875,944,986,1000,1000,1000,1000,1000,1000,531,0,0,0,0};
     for(uint32_t i=0;i<sizeof(adc)/sizeof(adc[0]);i++)
     {
         samples[1]=adc[i];
-        assert(updateFanFromHand(calculateSharpDistanceCm(readHandSensor()), 100)==duty[i]);
-        assert(REG(0x40010034)==duty[i]*7200/1000);
+        uint32_t command = updateFanFromHand(calculateSharpDistanceCm(readHandSensor()), 100);
+        assert(command == duty[i]);
+        assert(REG(0x40010034)==command*7200/1000);
     }
     uint32_t previousDuty=1000;
     for(uint32_t raw=0;raw<=4095;raw++)
@@ -172,11 +173,12 @@ int main(void)
 
     for(uint32_t air = 0; air <= 100; air++)
     {
-        assert(updateFanFromHand(70, air) == air * 10);
-        assert(REG(0x40010034) == air * 7200 / 100);
+        uint32_t command = updateFanFromHand(70, air);
+        assert(command == air * 10);
+        assert(REG(0x40010034) == command * 7200 / 1000);
     }
     assert(updateFanFromHand(45, 30) == 300);
-    assert(updateFanFromHand(45, 100) == 500);
+    assert(updateFanFromHand(45, 100) == 875);
     assert(updateFanFromHand(70, UINT32_MAX) == 1000);
     assert(updateFanFromHand(0, 100) == 0);
 
@@ -194,7 +196,7 @@ int main(void)
     REG(0x40020C00)=0x5A5A1234; REG(0x40020C0C)=0x5A5A1234; REG(0x40020C24)=0x5A5A1234;
     initGpioD12AsFanTachInput();
     assert(REG(0x40020C00)==(0x5A5A1234u & ~0x03000000u));
-    assert(REG(0x40020C0C)==(0x5A5A1234u & ~0x03000000u));
+    assert(REG(0x40020C0C)==((0x5A5A1234u & ~0x03000000u) | 0x01000000u));
     assert(REG(0x40020C24)==0x5A5A1234u);
     assert((apb1Clock & RCC_APB1Periph_TIM4) == 0);
     assert(readTimer2()==123456 && REG(0x4001002C)==7199);
@@ -255,7 +257,7 @@ int main(void)
     writeAirLEDs(0);
     puts("PASS: all 10 air LED assignments, ordered absolute updates, startup OFF and unrelated GPIO preservation.");
 
-    // Motor setup must preserve both sensors, PF7 analog, fan PWM and air LEDs.
+    // Motor setup must preserve the analog inputs, clock sensors, fan PWM and air LEDs.
     const uint32_t seed = 0x5A5A1234;
     REG(0x40020800)=seed;REG(0x40020804)=seed;REG(0x4002080C)=seed;REG(0x40020814)=seed;
     REG(0x40021400)=seed;REG(0x40021404)=seed;REG(0x4002140C)=seed;REG(0x40021420)=seed;

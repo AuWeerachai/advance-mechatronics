@@ -202,38 +202,34 @@ void runCycleStateMachine(struct Event event)
     }
 }
 
-void runPumpStateMachine(struct Event event)
+// Return 1 once, when the lever completes minimum -> maximum -> minimum.
+uint32_t advancePumpStroke(enum PumpState *state, enum EventType limit)
 {
-    if(gameState != PLAYING)
-    {
-        return;
-    }
-    switch(pumpState)
+    switch(*state)
     {
         case PUMP_WAIT_FOR_MINIMUM:
-            if(event.type == LEVER_REACHED_MINIMUM)
-            {
-                pumpState = PUMP_WAIT_FOR_MAXIMUM;
-            }
+            if(limit == LEVER_REACHED_MINIMUM) *state = PUMP_WAIT_FOR_MAXIMUM;
             break;
         case PUMP_WAIT_FOR_MAXIMUM:
-            if(event.type == LEVER_REACHED_MAXIMUM)
-            {
-                pumpState = PUMP_WAIT_FOR_RETURN;
-            }
+            if(limit == LEVER_REACHED_MAXIMUM) *state = PUMP_WAIT_FOR_RETURN;
             break;
         case PUMP_WAIT_FOR_RETURN:
-            if(event.type == LEVER_REACHED_MINIMUM)
+            if(limit == LEVER_REACHED_MINIMUM)
             {
-                queEvent(PUMP_COMPLETE, 0);
-                pumpState = PUMP_WAIT_FOR_MAXIMUM;
+                *state = PUMP_WAIT_FOR_MAXIMUM;
+                return 1;
             }
             break;
-        default:
-            resetPumpStateMachine();
-            break;
     }
-    // Events not accepted by the current pump state are ignored.
+    return 0;
+}
+
+void runPumpStateMachine(struct Event event)
+{
+    if(gameState == PLAYING && advancePumpStroke(&pumpState, event.type))
+    {
+        queEvent(PUMP_COMPLETE, 0);
+    }
 }
 
 // Target selection, filtered ADC-band checks and holding-time calculations.

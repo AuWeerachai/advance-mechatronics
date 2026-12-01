@@ -1,0 +1,12 @@
+{
+  "status": "Bottom broad-band hold succeeded; center and repeatability not established",
+  "source_sha256": {
+    "demo.py": "eb8afa4d5bdbb8442ae5a7d599106b8a8b0430e556542ef565edfc99258f0ced",
+    "tune_height_pid.py": "c1680c6ddc50610c37a91c4a2aa387fcba95272bfcc4be20cebdc65524f721be",
+    "height_pid.py": "ec1f77e7c4fefa9c4ce3ef8d986966cacfc3024a29ccdaca3cbcea07259b1e91",
+    "ball_zone.py": "e55ec51a8c8f1cf3d41719907d088cdddaab2b89b1accb20a298e0c5c1432f0e",
+    "motion_lab.py": "fdf257399d576fa334afd7b17ddde327001fe6081422877e88b24b4a561de85c",
+    "tune_ball_hover.py": "35ce8eaff64ab1f34868827adf1352d5f7464931d78cdd31d959f1bbcdefd252"
+  },
+  "command": "python3 -u tests/tune_height_pid.py --kp 2 --ki 0.8 --kd 1 --hover-rpm 4300 --targets bottom --seconds 60 --hold-seconds 10 --control-interval 0.02 --median-samples 1 --derivative-filter 0.03 --integral-limit 1500 --catch-bottom-adc 1700 --repair-approach"
+}

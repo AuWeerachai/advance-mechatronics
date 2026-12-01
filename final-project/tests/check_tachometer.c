@@ -17,7 +17,7 @@ static uint32_t acceptEvent = 1, pulseDuringPost;
 
 void initGpioA3AsAnalog(void) {}
 void initGpioC0AsAnalog(void) {}
-void initGpioF7AsAnalog(void) {}
+void initGpioC3AsAnalog(void) {}
 void initGpioC8AsInput(void) {}
 void initGpioC9AsInput(void) {}
 uint32_t readGpioC8(void) { return 0; }
@@ -117,4 +117,22 @@ int main(void)
     acceptEvent = 1; pulse(100); now += FAN_TACH_INTERVAL_US; checkFanRPMEvent();
     assert(lastRPM == 6000);
     puts("PASS: tach RPM, actual elapsed time, zero pulses, count/time wrap and pulses retained across reads.");
+
+    now = UINT32_MAX - 10000U;
+    initSensors(); PR = 0;
+    assert(readFanTachPeriodUs() == 0);
+    pulse(1);
+    assert(readFanTachPeriodUs() == 0);
+    for(unsigned i=0; i<4; i++) { now += 7500; pulse(1); }
+    assert(readFanTachPeriodUs() == 7500); // 4000 RPM, including timer wrap.
+    now += 100; pulse(1); // Reject a short extra edge.
+    assert(readFanTachPeriodUs() == 7500);
+    now += 7400; pulse(1);
+    assert(readFanTachPeriodUs() == 7500);
+    for(unsigned i=0; i<4; i++) { now += 6000; pulse(1); }
+    assert(readFanTachPeriodUs() == 6000); // 5000 RPM after four periods.
+    now += 250001; assert(readFanTachPeriodUs() == 0);
+    pulse(1); assert(readFanTachPeriodUs() == 0); // Restart requires two edges.
+    now += 50000; pulse(1); assert(readFanTachPeriodUs() == 50000);
+    puts("PASS: tach period measurement, four-period averaging, short-edge rejection, stale timeout and timer wrap.");
 }

@@ -36,14 +36,14 @@ int main(void)
         settleReading(maximum[i]+1,0);
     }
     resetBallFilter(); settleReading(2300,2);
-    assert(updateBallFilter(4095)==2 && readFilteredBallSensor()==2300);
+    assert(updateBallFilter(4095)==0 && readFilteredBallSensor()==4095);
     settleReading(2300,2);
-    assert(updateBallFilter(0)==2 && readFilteredBallSensor()==2300);
+    assert(updateBallFilter(0)==0 && readFilteredBallSensor()==0);
     settleReading(2300,2);
     resetBallFilter();
-    updateBallFilter(1000); updateBallFilter(2000); updateBallFilter(3000);
-    updateBallFilter(4000); updateBallFilter(2500);
-    assert(readFilteredBallSensor()==2500); // Discard 1000/4000; mean of 2000,2500,3000.
+    updateBallFilter(1300); updateBallFilter(2000); updateBallFilter(3000);
+    updateBallFilter(3300); updateBallFilter(2500);
+    assert(readFilteredBallSensor()==2500); // Discard 1300/3300; mean of 2000,2500,3000.
     updateBallFilter(2000);
     assert(readFilteredBallSensor()==2500); // Rolling window discarded the oldest sample.
     resetBallFilter();

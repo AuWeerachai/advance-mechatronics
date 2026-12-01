@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "config_output.h"
+#include "fan_control.h"
 #include "config_sensor.h"
 #include <assert.h>
 #include <stdint.h>
@@ -210,7 +211,12 @@ int main(void)
     buttonReading = 0; settle(); advance(START_BUTTON_DEBOUNCE_US);
     handReading = 0;
     buttonReading = 1; settle(); advance(START_BUTTON_DEBOUNCE_US);
-    assert(readGameState() == PLAYING && fanCommand == 0); // Start needs no hand.
+    assert(readGameState() == PLAYING && fanCommand == 531);
+    queEvent(AIR_DECAY_TIMEOUT, 1); settle();
+    assert(fanCommand == 531); // Keep the startup duty until a hand is detected.
+    handReading = 37; advance(SENSOR_CHECK_INTERVAL_US); assert(fanCommand == 765);
+    handReading = 0; advance(SENSOR_CHECK_INTERVAL_US); assert(fanCommand == 0);
+    queEvent(AIR_DECAY_TIMEOUT, 1); settle(); assert(fanCommand == 0);
     puts("PASS: button debounce, no hand auto-start, no reads during play, held-button and release-bounce rejection.");
 
     // Held at power-up: require release and a fresh press, also across time wrap.
@@ -291,9 +297,12 @@ int main(void)
     moveLever(170); moveLever(170); moveLever(80); moveLever(170); moveLever(15);
     assert(readGameStatus()->pumpCount == 0);
     moveLever(14);
-    assert(readGameStatus()->pumpCount == 1);
+    uint32_t airAfterStroke = PUMPS_PER_AIR_LED == 1 ? 80 : 70;
+    assert(readGameStatus()->airLevel == airAfterStroke);
+    assert(readGameStatus()->pumpCount == 1U % PUMPS_PER_AIR_LED);
     for(uint32_t i = 0; i < 5; i++) moveLever(0);
-    assert(readGameStatus()->pumpCount == 1);
+    assert(readGameStatus()->airLevel == airAfterStroke);
+    assert(readGameStatus()->pumpCount == 1U % PUMPS_PER_AIR_LED);
     for(uint32_t i = 1; i < PUMPS_PER_AIR_LED; i++) pump();
     assert(readGameStatus()->pumpCount == 0 && readGameStatus()->airLevel == 80 && fanCommand == 800);
     for(uint32_t i = 0; i < 4 * PUMPS_PER_AIR_LED; i++) queEvent(PUMP_COMPLETE, 0);
@@ -322,7 +331,7 @@ int main(void)
     command('h'); assert(readGameState() == WELCOME);
     endReading = 0; settle();
     command('h'); assert(readGameState() == PLAYING);
-    command('p'); assert(readGameStatus()->pumpCount == 1);
+    command('p'); assert(readGameStatus()->pumpCount == 1U % PUMPS_PER_AIR_LED);
     command('x'); assert(readGameState() == WELCOME && readGameStatus()->result == STOPPED);
     command('h'); command('t'); assert(readGameStatus()->result == FAILED_TIME);
     puts("PASS: physical END interlock and serial start, pump, stop and timeout events.");

@@ -1,0 +1,43 @@
+"""Ball-height PID. Output is requested fan RPM; upward motion is positive."""
+
+
+class HeightPID:
+    def __init__(self,kp,ki,kd,hover_rpm=4158):
+        self.kp=kp;self.ki=ki;self.kd=kd;self.hover_rpm=hover_rpm
+        self.integral=0.;self.command=0
+        self.p=self.i=self.d=0.
+
+    def update(self,target,position,velocity,measured_rpm,dt):
+        error=target-position
+        self.p=self.kp*error
+        self.d=-self.kd*velocity  # D on measured motion: no setpoint derivative kick.
+        change=self.ki*error*dt
+        lag=self.command-measured_rpm
+        if abs(lag)>250 and change*lag>0:change=0
+        candidate=self.integral+change
+        output=self.hover_rpm+self.p+candidate+self.d
+        if not ((output>6400 and change>0) or (output<0 and change<0)):
+            self.integral=candidate
+        if self.ki==0:self.integral=0
+        self.i=self.integral
+        self.command=round(max(0,min(6400,self.hover_rpm+self.p+self.i+self.d)))
+        return self.command
+
+
+class DerivativeFilter:
+    """Short median rejection followed by a first-order measured derivative."""
+    def __init__(self,time_constant=.03):
+        from collections import deque
+        self.samples=deque(maxlen=3)
+        self.time_constant=time_constant
+        self.position=None;self.velocity=0.0
+
+    def update(self,position,dt):
+        self.samples.append(position)
+        measurement=sorted(self.samples)[len(self.samples)//2]
+        if self.position is None:
+            self.position=measurement
+            return
+        derivative=(measurement-self.position)/dt
+        self.velocity+=dt/(self.time_constant+dt)*(derivative-self.velocity)
+        self.position=measurement

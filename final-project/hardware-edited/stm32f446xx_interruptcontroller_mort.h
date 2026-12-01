@@ -5,6 +5,7 @@
 
 void initFanTachInterrupt(void);
 uint32_t readFanTachPulses(void);
+uint32_t readFanTachPeriodUs(void);
 void EXTI15_10_IRQHandler(void);
 
 #endif

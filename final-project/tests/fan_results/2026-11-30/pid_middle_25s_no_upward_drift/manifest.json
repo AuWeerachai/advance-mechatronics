@@ -1,0 +1,10 @@
+{
+  "gains": {
+    "P": 5,
+    "I": 0.5,
+    "D": 2.2
+  },
+  "reference_rate_mm_s": 20,
+  "result": "Middle remained in band for 25 seconds; first 5 s mean ADC 2372.1, last 5 s 2368.53. Fan stopped and verified.",
+  "limitations": "Single middle approach. Transition verification separate. Host-driven controller, not game firmware."
+}

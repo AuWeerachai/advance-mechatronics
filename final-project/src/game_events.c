@@ -1,5 +1,6 @@
 #include "config_output.h"
 #include "config_sensor.h"
+#include "ball_height_control.h"
 #include "game_events.h"
 #include "game_framework.h"
 #include "game_config.h"
@@ -8,22 +9,16 @@
 #include "game_stateMachine.h"
 #include "stm32f446xx_timer_mort.h"
 
-enum LeverRegion
-{
-    LEVER_UNKNOWN,
-    LEVER_MINIMUM,
-    LEVER_MIDDLE,
-    LEVER_MAXIMUM
-};
-
-static enum LeverRegion previousLeverRegion;
+static enum EventType previousLeverLimit;
 static uint32_t previousHandDistance;
+static uint32_t validHandSamples;
 static uint32_t buttonCandidate;
 static uint32_t buttonCandidateTime;
 static uint32_t buttonArmed;
 static uint32_t previousMotorHome;
 static uint32_t previousMotorEnd;
 static uint32_t previousSensorTime;
+static uint32_t previousHeightTime;
 static uint32_t previousStatusTime;
 static uint32_t gameTimerRunning;
 static uint32_t previousAirTime;
@@ -42,7 +37,7 @@ void resetStartButton(void)
 void resetLeverChecker(void)
 {
     // Report the present lever position again when pump tracking resets.
-    previousLeverRegion = LEVER_UNKNOWN;
+    previousLeverLimit = NO_EVENT;
 }
 
 void refreshSensors(void)
@@ -50,6 +45,7 @@ void refreshSensors(void)
     // Resend motor sensor levels after clearing the queue.
     previousMotorHome = 2;
     previousMotorEnd = 2;
+    previousHandDistance = UINT32_MAX; // Repost hand status after the game clears its event queue.
     resetLeverChecker();
 }
 
@@ -59,11 +55,13 @@ void initEvents(void)
 
     now = readTimer2();
     previousHandDistance = 0;
+    validHandSamples = 0;
     resetBallFilter();
     resetStartButton();
     previousMotorHome = 2; // Neither 0 nor 1: report initial sensor levels once.
     previousMotorEnd = 2;
     previousSensorTime = now;
+    previousHeightTime = now;
     previousStatusTime = now;
     gameTimerRunning = 0;
     roundTimerRunning = 0;
@@ -87,7 +85,7 @@ void startRoundTimer(enum EventType event, uint32_t startTime, uint32_t duration
     roundTimeoutEvent = event;
     roundTimerStart = startTime;
     roundTimerDuration = duration;
-    roundTimerRunning = 1;
+    roundTimerRunning = !GAME_CONTROLLER_DEV;
 }
 
 static void checkTimers(uint32_t now)
@@ -173,12 +171,32 @@ static void checkStartButton(uint32_t now)
     }
 }
 
+static uint32_t readHandCommandCm(void)
+{
+    uint32_t adc = readHandSensor();
+    // The game ends the command range at 64 cm, between the 60 and 65 cm measurements.
+    uint32_t farLimit = SHARP_ADC_60_CM - (HAND_TOP_CM - 60U) * (SHARP_ADC_60_CM - SHARP_ADC_65_CM) / 5U;
+    if(adc < farLimit) return 0;
+    return calculateSharpDistanceCm(adc);
+}
+
+uint32_t readQualifiedHandDistance(void)
+{
+    return validHandSamples >= HAND_REARM_SAMPLES ? readHandCommandCm() : 0;
+}
+
 static void checkHandHeight(void)
 {
     uint32_t distance;
     enum EventType event;
 
-    distance = calculateSharpDistanceCm(readHandSensor());
+    distance = readHandCommandCm();
+    if(distance == 0) validHandSamples = 0;
+    else if(validHandSamples < HAND_REARM_SAMPLES)
+    {
+        validHandSamples++;
+        if(validHandSamples < HAND_REARM_SAMPLES) distance = 0;
+    }
     if(distance == previousHandDistance)
     {
         return;
@@ -198,47 +216,30 @@ static void checkHandHeight(void)
     }
 }
 
-static void checkBallHeight(void)
+static void checkBallHeight(uint32_t now)
 {
     // A new timed sample is an event even if the measured distance is unchanged.
-    queEvent(BALL_SAMPLE_READY, updateBallFilter(readBallSensor()));
+    queEvent(BALL_SAMPLE_READY, updateGameBallFilter(readBallSensor()));
+    if(now - previousHeightTime >= HEIGHT_SAMPLE_US)
+    {
+        previousHeightTime = now;
+        queEvent(BALL_HEIGHT_READY, calculateBallDistanceMm(readFilteredBallSensor()));
+    }
+}
+
+enum EventType leverLimit(uint32_t reading)
+{
+    if(reading < PUMP_LOW_ADC) return LEVER_REACHED_MINIMUM;
+    if(reading >= PUMP_HIGH_ADC) return LEVER_REACHED_MAXIMUM;
+    return NO_EVENT;
 }
 
 static void checkLeverValue(void)
 {
-    uint32_t reading;
-    enum LeverRegion region;
-
-    reading = readLeverSensor();
-    region = LEVER_MIDDLE;
-    if(reading < PUMP_LOW_ADC)
-    {
-        region = LEVER_MINIMUM;
-    }
-    else if(reading >= PUMP_HIGH_ADC)
-    {
-        region = LEVER_MAXIMUM;
-    }
-    if(region == previousLeverRegion)
-    {
-        return;
-    }
-
-    if(region == LEVER_MINIMUM)
-    {
-        if(queEvent(LEVER_REACHED_MINIMUM, 0) == 0)
-        {
-            return;
-        }
-    }
-    else if(region == LEVER_MAXIMUM)
-    {
-        if(queEvent(LEVER_REACHED_MAXIMUM, 0) == 0)
-        {
-            return;
-        }
-    }
-    previousLeverRegion = region;
+    enum EventType limit = leverLimit(readLeverSensor());
+    if(limit == previousLeverLimit) return;
+    if(limit != NO_EVENT && queEvent(limit, 0) == 0) return;
+    previousLeverLimit = limit;
 }
 
 static void checkSerial(void)
@@ -251,17 +252,11 @@ static void checkSerial(void)
     }
     switch(command)
     {
-        case 'h':
-            if(readGameState() == WELCOME)
-            {
-                queEvent(START_BUTTON_PRESSED, 0); // Simulate an accepted button press.
-            }
-            break;
         case 'p':
             queEvent(PUMP_COMPLETE, 0);
             break;
         case 't':
-            queEvent(GAME_TIMEOUT, 0);
+            if(!GAME_CONTROLLER_DEV) queEvent(GAME_TIMEOUT, 0);
             break;
         case 'x':
             queEvent(STOP_REQUESTED, 0);
@@ -288,11 +283,12 @@ void checkEvents(void)
     {
         if(now - previousSensorTime > BALL_SAMPLE_MAX_GAP_US)
         {
+            validHandSamples = 0;
             resetBallFilter(); // Require fresh confirmation after a sampling gap.
         }
         previousSensorTime = now;
         checkHandHeight();
-        checkBallHeight();
+        checkBallHeight(now);
         checkLeverValue();
     }
     checkTimers(now);

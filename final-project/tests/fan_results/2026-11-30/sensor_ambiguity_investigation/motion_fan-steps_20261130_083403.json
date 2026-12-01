@@ -1,0 +1,37 @@
+{
+  "outcome": "complete",
+  "events": [],
+  "probes": [],
+  "results": [],
+  "settings": {
+    "schedule": [
+      [
+        2,
+        0
+      ],
+      [
+        7,
+        3200
+      ],
+      [
+        12,
+        4000
+      ],
+      [
+        17,
+        4400
+      ],
+      [
+        22,
+        4000
+      ]
+    ],
+    "fan_feedback_gain": 0
+  },
+  "stop_verification": {
+    "confirmed": true,
+    "rpm": 0,
+    "target_rpm": 0,
+    "duty": 0
+  }
+}

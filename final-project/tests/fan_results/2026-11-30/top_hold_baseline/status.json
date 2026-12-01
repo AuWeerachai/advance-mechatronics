@@ -1,0 +1,9 @@
+{
+  "verified": "top band held for 5.02 s in saved run",
+  "not_completed": [
+    "bottom hold",
+    "middle hold"
+  ],
+  "restored": "outer controller before experimental braking and recovery changes",
+  "firmware": "inner RPM loop unchanged; independent run limit currently 120 s"
+}

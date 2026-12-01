@@ -1,0 +1,199 @@
+{
+  "status": "Three-position requirement not achieved. Fan stopped after every trial. Production firmware unchanged.",
+  "implemented": "Integral reset at discrete target changes; middle target restored to measured ADC 2380.",
+  "experimental": "Optional gain scheduling, rising-only D, extra fan RPM feedback, and resetting I on upward displacement were tested; none verified all three positions.",
+  "open_question": "During the ADC dip before the upward overshoot, does the ball physically descend or continue rising?",
+  "trials": [
+    {
+      "log": "motion_pid_20261130_073330",
+      "outcome": "upper sensor limit reached during middle",
+      "results": [
+        {
+          "target": "bottom",
+          "hold_seconds": 5.019999999999895,
+          "end_s": 19.400001999999677,
+          "adc": 2023
+        }
+      ],
+      "stop_verification": {
+        "confirmed": true,
+        "rpm": 0,
+        "target_rpm": 0,
+        "duty": 0
+      },
+      "settings": {
+        "kp": 5.0,
+        "ki": 0.5,
+        "kd": 1.2,
+        "hover_rpm": 4158,
+        "control_interval_s": 0.02,
+        "targets": [
+          "bottom",
+          "middle",
+          "top"
+        ],
+        "derivative_filter_s": 0.03,
+        "hold_seconds": 5.0,
+        "target_distances_mm": {
+          "bottom": 565,
+          "middle": 403.0,
+          "top": 239
+        },
+        "host_median_samples": 1,
+        "setpoint_rate_mm_s": 20.0,
+        "rpm_rise_rate_per_s": 0.0,
+        "reset_integral_on_target_change": true
+      }
+    },
+    {
+      "log": "motion_pid_20261130_075641",
+      "outcome": "upper sensor limit reached during middle",
+      "results": [
+        {
+          "target": "bottom",
+          "hold_seconds": 5.019999999999893,
+          "end_s": 30.159999999999446,
+          "adc": 2025
+        }
+      ],
+      "stop_verification": {
+        "confirmed": true,
+        "rpm": 0,
+        "target_rpm": 0,
+        "duty": 0
+      },
+      "settings": {
+        "kp": 5.0,
+        "ki": 0.5,
+        "kd": 2.2,
+        "hover_rpm": 4158,
+        "control_interval_s": 0.02,
+        "targets": [
+          "bottom",
+          "middle",
+          "top"
+        ],
+        "derivative_filter_s": 0.03,
+        "hold_seconds": 5.0,
+        "target_distances_mm": {
+          "bottom": 565,
+          "middle": 403.0,
+          "top": 239
+        },
+        "host_median_samples": 1,
+        "setpoint_rate_mm_s": 20.0,
+        "rpm_rise_rate_per_s": 0,
+        "reset_integral_on_target_change": true,
+        "rising_d_only": true,
+        "top_gains": [
+          0.8,
+          0.1,
+          0.4,
+          4000.0
+        ],
+        "fan_feedback_gain": 0
+      }
+    },
+    {
+      "log": "motion_pid_20261130_080013",
+      "outcome": "upper sensor limit reached during middle",
+      "results": [
+        {
+          "target": "bottom",
+          "hold_seconds": 5.019999999999893,
+          "end_s": 27.160002999999513,
+          "adc": 2055
+        }
+      ],
+      "stop_verification": {
+        "confirmed": true,
+        "rpm": 0,
+        "target_rpm": 0,
+        "duty": 0
+      },
+      "settings": {
+        "kp": 5.0,
+        "ki": 0.5,
+        "kd": 2.2,
+        "hover_rpm": 4158,
+        "control_interval_s": 0.02,
+        "targets": [
+          "bottom",
+          "middle",
+          "top"
+        ],
+        "derivative_filter_s": 0.03,
+        "hold_seconds": 5.0,
+        "target_distances_mm": {
+          "bottom": 565,
+          "middle": 403.0,
+          "top": 239
+        },
+        "host_median_samples": 1,
+        "setpoint_rate_mm_s": 20.0,
+        "rpm_rise_rate_per_s": 0,
+        "reset_integral_on_target_change": true,
+        "next_gains": [
+          0.8,
+          0.3,
+          0.4,
+          4000.0
+        ],
+        "rising_d_only": true,
+        "top_gains": null,
+        "fan_feedback_gain": 0
+      }
+    },
+    {
+      "log": "motion_pid_20261130_080310",
+      "outcome": "host time limit",
+      "results": [
+        {
+          "target": "bottom",
+          "hold_seconds": 5.0000000000000036,
+          "end_s": 32.620000999999505,
+          "adc": 2064
+        }
+      ],
+      "stop_verification": {
+        "confirmed": true,
+        "rpm": 0,
+        "target_rpm": 0,
+        "duty": 0
+      },
+      "settings": {
+        "kp": 5.0,
+        "ki": 0.5,
+        "kd": 2.2,
+        "hover_rpm": 4158,
+        "control_interval_s": 0.02,
+        "targets": [
+          "bottom",
+          "middle",
+          "top"
+        ],
+        "derivative_filter_s": 0.03,
+        "hold_seconds": 5.0,
+        "target_distances_mm": {
+          "bottom": 565,
+          "middle": 403.0,
+          "top": 239
+        },
+        "host_median_samples": 1,
+        "setpoint_rate_mm_s": 20.0,
+        "rpm_rise_rate_per_s": 0,
+        "reset_integral_on_target_change": true,
+        "next_gains": [
+          0.8,
+          0.3,
+          0.4,
+          4000.0
+        ],
+        "integral_rise_reset_mm": 15.0,
+        "rising_d_only": true,
+        "top_gains": null,
+        "fan_feedback_gain": 0
+      }
+    }
+  ]
+}

@@ -8,7 +8,6 @@
 #include "stm32f446xx_dma_controller_mort.h"
 
 static volatile uint16_t sensorReadings[3];  // DMA updates ball, hand, then lever repeatedly.
-static uint32_t previousTachCount;
 static uint32_t previousTachTime;
 
 struct BallTargetFilter
@@ -61,6 +60,10 @@ static void filterBallTarget(uint32_t index, uint32_t reading, uint32_t minimum,
 uint32_t readBallTarget(void)
 {
     uint32_t i;
+    if(filteredBallReading < BALL_ADC_MIN || filteredBallReading > BALL_ADC_MAX)
+    {
+        return 0;
+    }
     for(i = 0; i < 3; i++)
     {
         if(ballTargets[i].inside != 0)
@@ -106,11 +109,26 @@ static uint32_t smoothBallReading(uint32_t reading)
     return sum / ballHistoryCount; // Use only actual samples during startup.
 }
 
-uint32_t updateBallFilter(uint32_t reading)
+static uint32_t filterBallReading(uint32_t reading)
 {
     // Call once per 10 ms sample, not again when checking a timer deadline.
-    filteredBallReading = smoothBallReading(reading);
-    reading = filteredBallReading;
+    if(reading < BALL_ADC_MIN || reading > BALL_ADC_MAX)
+    {
+        // An invalid sample scores no time and must not enter the smoothing window.
+        ballHistoryCount = 0;
+        ballHistoryIndex = 0;
+        filteredBallReading = reading;
+    }
+    else
+    {
+        filteredBallReading = smoothBallReading(reading);
+    }
+    return filteredBallReading;
+}
+
+uint32_t updateBallFilter(uint32_t reading)
+{
+    reading = filterBallReading(reading);
     filterBallTarget(0, reading, BALL_TOP_ACCEPT_ADC_MIN, BALL_TOP_ACCEPT_ADC_MAX);
     filterBallTarget(1, reading, BALL_MIDDLE_ACCEPT_ADC_MIN, BALL_MIDDLE_ACCEPT_ADC_MAX);
     filterBallTarget(2, reading, BALL_BOTTOM_ACCEPT_ADC_MIN, BALL_BOTTOM_ACCEPT_ADC_MAX);
@@ -119,14 +137,27 @@ uint32_t updateBallFilter(uint32_t reading)
 
 static void initFanTachometer(void);
 
+uint32_t updateGameBallFilter(uint32_t reading)
+{
+    // Score physical LED heights using the replacement sensor calibration.
+    static const uint32_t center[] = {BALL_TOP_DISTANCE_MM, BALL_MIDDLE_DISTANCE_MM, BALL_BOTTOM_DISTANCE_MM};
+    uint32_t mm = calculateBallDistanceMm(filterBallReading(reading));
+    for(uint32_t i = 0; i < 3; i++)
+    {
+        filterBallTarget(i, mm, center[i] - BALL_TARGET_TOLERANCE_MM, center[i] + BALL_TARGET_TOLERANCE_MM);
+    }
+    return readBallTarget();
+}
+
 void initSensors(void)
 {
     // Configure the inputs and DMA destination before starting ADC conversion.
     initGpioA3AsAnalog();
     initGpioC0AsAnalog();
-    initGpioF7AsAnalog();
+    initGpioC3AsAnalog();
     initGpioC8AsInput();
     initGpioC9AsInput();
+    initStartButtonPin();
     initDMA2Stream0(sensorReadings, 3); //equivalent to initDMA2Stream0(&sensorReadings[0], 3);
     initADC3();
     startADC3();
@@ -140,41 +171,13 @@ uint32_t readBallSensor(void)
 
 uint32_t readHandSensor(void)
 {
-    return (uint32_t)sensorReadings[1];  // A1 / PC0: raw hand sensor reading, 0-4095.
+    return (uint32_t)sensorReadings[1];  // CN11 pin 38 / PC0: raw hand sensor reading, 0-4095.
 }
 
 uint32_t readLeverSensor(void)
 {
-    return (uint32_t)sensorReadings[2];  // CN11 pin 11 / PF7: raw lever position, 0-4095.
+    return (uint32_t)sensorReadings[2];  // CN11 pin 37 / PC3: raw lever position, 0-4095.
 }
-
-uint32_t calculateBallDistanceMm(uint32_t reading)
-{
-    int32_t distance;
-
-    // Use signed arithmetic: readings above the top point give a smaller distance.
-    // Extend each end segment rather than reject readings or clamp to a target.
-    if(reading >= BALL_MIDDLE_ADC)
-    {
-        distance = (int32_t)BALL_TOP_DISTANCE_MM
-                 + ((int32_t)BALL_TOP_ADC - (int32_t)reading)
-                 * (int32_t)(BALL_MIDDLE_DISTANCE_MM - BALL_TOP_DISTANCE_MM)
-                 / (int32_t)(BALL_TOP_ADC - BALL_MIDDLE_ADC);
-    }
-    else
-    {
-        distance = (int32_t)BALL_MIDDLE_DISTANCE_MM
-                 + ((int32_t)BALL_MIDDLE_ADC - (int32_t)reading)
-                 * (int32_t)(BALL_BOTTOM_DISTANCE_MM - BALL_MIDDLE_DISTANCE_MM)
-                 / (int32_t)(BALL_MIDDLE_ADC - BALL_BOTTOM_ADC);
-    }
-    if(distance < 0)
-    {
-        distance = 0; // A distance cannot be negative.
-    }
-    return (uint32_t)distance;
-}
-
 
 uint32_t calculateSharpDistanceCm(uint32_t reading)
 {
@@ -238,22 +241,17 @@ uint32_t readClockEnd(void)
 
 uint32_t readStartButton(void)
 {
-    // Adafruit 1190: normally-open switch, separate from the button's LED.
-    // Planned connection: switch to GND, GPIO with a 3.3 V pull-up (pressed = LOW).
-    // TODO: initialize/read the assigned GPIO after the hardware team confirms its pin.
-    return 0; // Pin unassigned: report released, so it cannot accidentally start a game.
+    return startButtonPinPressed();
 }
 
 // Fan tachometer: interrupt pulse count converted to RPM.
 static void initFanTachometer(void)
 {
-    previousTachCount = 0;
     previousTachTime = readTimer2();
     if(FAN_TACH_CONNECTED != 0)
     {
         initGpioD12AsFanTachInput();
         initFanTachInterrupt();
-        previousTachCount = readFanTachPulses();
     }
 }
 
@@ -261,8 +259,7 @@ void checkFanRPMEvent(void)
 {
     uint32_t now;
     uint32_t elapsed;
-    uint32_t count;
-    uint32_t pulses;
+    uint32_t period;
     uint32_t rpm;
 
     if(FAN_TACH_CONNECTED == 0)
@@ -276,15 +273,10 @@ void checkFanRPMEvent(void)
         return;
     }
 
-    count = readFanTachPulses();
-    pulses = (count - previousTachCount) & (uint32_t)0xFFFF; // The interrupt pulse count wraps after 65535.
-    // RPM = pulses / pulses-per-revolution / elapsed seconds * 60.
-    // Use whole milliseconds: even 65535 pulses * 60000 fits in uint32_t.
-    // This uses the MCU's 32-bit division, without a 64-bit division library.
-    rpm = pulses * 60000U / (elapsed / 1000U) / FAN_TACH_PULSES_PER_REVOLUTION;
+    period = readFanTachPeriodUs();
+    rpm = period ? 60000000U / FAN_TACH_PULSES_PER_REVOLUTION / period : 0;
     if(queEvent(FAN_RPM_READY, rpm) != 0)
     {
-        previousTachCount = count;
         previousTachTime = now;
     }
 }

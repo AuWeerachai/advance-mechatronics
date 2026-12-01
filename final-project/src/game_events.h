@@ -11,6 +11,7 @@ enum EventType
     HAND_CHANGED,
     HAND_REMOVED,
     BALL_SAMPLE_READY,
+    BALL_HEIGHT_READY, // Filtered ball distance in mm, or 0 outside calibration.
     LEVER_REACHED_MINIMUM,
     LEVER_REACHED_MAXIMUM,
     PUMP_COMPLETE,
@@ -42,8 +43,10 @@ void resetStartButton(void);
 void checkEvents(void);
 void startGameTimers(void);
 void stopGameTimers(void);
+enum EventType leverLimit(uint32_t reading);
 void resetLeverChecker(void);
 void refreshSensors(void);
+uint32_t readQualifiedHandDistance(void);
 void startRoundTimer(enum EventType event, uint32_t startTime, uint32_t duration);
 
 #endif

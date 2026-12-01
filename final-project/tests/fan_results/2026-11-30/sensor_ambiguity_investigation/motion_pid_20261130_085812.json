@@ -1,0 +1,80 @@
+{
+  "outcome": "host time limit",
+  "events": [
+    {
+      "time_s": 26.120000999999533,
+      "event": "reset_integral",
+      "previous_target": "bottom",
+      "next_target": "middle",
+      "previous_integral_rpm": -185.8241913068184
+    },
+    {
+      "event": "brake_adc_dip",
+      "time_s": 35.300000999999924,
+      "peak_adc": 2434,
+      "adc": 2347
+    },
+    {
+      "event": "brake_release",
+      "time_s": 36.020001000000036,
+      "adc": 2530,
+      "velocity": 133.6762554289038
+    }
+  ],
+  "probes": [],
+  "results": [
+    {
+      "target": "bottom",
+      "hold_seconds": 5.0000009999998944,
+      "end_s": 26.120000999999533,
+      "adc": 1990
+    }
+  ],
+  "settings": {
+    "kp": 3.0,
+    "ki": 0.5,
+    "kd": 0.5,
+    "hover_rpm": 3950.0,
+    "control_interval_s": 0.02,
+    "targets": [
+      "bottom",
+      "middle",
+      "top"
+    ],
+    "derivative_filter_s": 0.03,
+    "hold_seconds": 5.0,
+    "target_distances_mm": {
+      "bottom": 565,
+      "middle": 403.0,
+      "top": 239
+    },
+    "host_median_samples": 1,
+    "setpoint_rate_mm_s": 0,
+    "rpm_rise_rate_per_s": 0,
+    "reset_integral_on_target_change": true,
+    "top_hold_gains": [
+      3.0,
+      0.3,
+      0.5,
+      4050.0
+    ],
+    "brake_sensor_dip": true,
+    "next_gains": null,
+    "integral_limit_rpm": 500.0,
+    "integral_rise_reset_mm": 0,
+    "rising_d_only": false,
+    "top_gains": [
+      0.8,
+      0.1,
+      1.5,
+      4200.0
+    ],
+    "fan_feedback_gain": 0
+  },
+  "stop_verification": {
+    "confirmed": true,
+    "rpm": 0,
+    "target_rpm": 0,
+    "duty": 0
+  }
+}

@@ -1,0 +1,183 @@
+{
+  "outcome": "complete",
+  "events": [
+    {
+      "time_s": 8.019999999999918,
+      "event": "bottom_launch_integral_cleared",
+      "adc": 1511,
+      "previous_integral_rpm": 253.34690232557608
+    },
+    {
+      "time_s": 19.059999999999683,
+      "event": "reset_integral",
+      "previous_target": "bottom",
+      "next_target": "middle",
+      "previous_integral_rpm": 13.436204651162571
+    },
+    {
+      "time_s": 22.199999999999616,
+      "event": "center_boost_start",
+      "adc": 2369,
+      "error_adc": 45.730769230769056,
+      "extra_rpm": 80
+    },
+    {
+      "time_s": 22.359999999999612,
+      "event": "center_boost_end",
+      "adc": 2372
+    },
+    {
+      "time_s": 25.599999999999543,
+      "event": "center_boost_start",
+      "adc": 2399,
+      "error_adc": 22.192307692307622,
+      "extra_rpm": 80
+    },
+    {
+      "time_s": 25.75999999999954,
+      "event": "center_boost_end",
+      "adc": 2390
+    },
+    {
+      "time_s": 27.799999999999496,
+      "event": "center_boost_start",
+      "adc": 2386,
+      "error_adc": 21.769230769230944,
+      "extra_rpm": 80
+    },
+    {
+      "time_s": 27.959999999999493,
+      "event": "center_boost_end",
+      "adc": 2396
+    },
+    {
+      "time_s": 30.95999999999943,
+      "event": "reset_integral",
+      "previous_target": "middle",
+      "next_target": "top",
+      "previous_integral_rpm": 100.0
+    },
+    {
+      "time_s": 30.95999999999943,
+      "event": "leaving_centered_middle",
+      "adc": 2393.181818181818,
+      "rpm": 4072
+    },
+    {
+      "time_s": 31.39999999999942,
+      "event": "guard_dip",
+      "adc": 2350,
+      "peak_adc": 2397,
+      "limit_rpm": 4417,
+      "target": "top",
+      "reason": "dip"
+    },
+    {
+      "time_s": 32.31999999999945,
+      "event": "guard_recovered",
+      "adc": 2674
+    }
+  ],
+  "probes": [],
+  "results": [
+    {
+      "target": "bottom",
+      "hold_seconds": 10.019999999999786,
+      "end_s": 19.059999999999683,
+      "adc": 1932,
+      "accepted_fraction": 1.0,
+      "measured_hold_rpm": 3963
+    },
+    {
+      "target": "middle",
+      "hold_seconds": 10.0,
+      "end_s": 30.95999999999943,
+      "adc": 2393,
+      "accepted_fraction": 0.801999999999983
+    },
+    {
+      "target": "top",
+      "hold_seconds": 10.000000000001563,
+      "end_s": 42.320000000001016,
+      "adc": 2850,
+      "accepted_fraction": 1.0
+    }
+  ],
+  "settings": {
+    "kp": 2.0,
+    "ki": 0.8,
+    "kd": 0.5,
+    "hover_rpm": 3950.0,
+    "control_interval_s": 0.02,
+    "targets": [
+      "bottom",
+      "middle",
+      "top"
+    ],
+    "derivative_filter_s": 0.03,
+    "hold_seconds": 10.0,
+    "target_distances_mm": {
+      "bottom": 565,
+      "middle": 392.2710280373832,
+      "top": 239
+    },
+    "host_median_samples": 1,
+    "setpoint_rate_mm_s": 0,
+    "rpm_rise_rate_per_s": 0,
+    "reset_integral_on_target_change": true,
+    "catch_middle_adc": 0,
+    "middle_setpoint_rate_mm_s": 0,
+    "catch_bottom_adc": 1500,
+    "target_adc": {
+      "bottom": 1950,
+      "middle": 2415,
+      "top": 2915
+    },
+    "top_hold_gains": [
+      1.5,
+      0.5,
+      0.5,
+      4050.0
+    ],
+    "center_boost": {
+      "rpm": 80,
+      "duration": 0.15,
+      "wait_seconds": 1.0,
+      "cooldown_seconds": 1.0,
+      "window_seconds": 0.5,
+      "minimum_error_adc": 10,
+      "maximum_still_speed_adc": 20
+    },
+    "center_targets": [
+      "middle"
+    ],
+    "center_tolerance_adc": 40.0,
+    "center_window_seconds": 0.2,
+    "history_dip_guard": true,
+    "brake_sensor_dip": false,
+    "next_gains": [
+      3.0,
+      1.0,
+      0.8,
+      3950.0
+    ],
+    "center_hold_fraction": 0.8,
+    "middle_integral_limit_rpm": 100.0,
+    "integral_limit_rpm": 500.0,
+    "integral_rise_reset_mm": 0,
+    "rising_d_only": false,
+    "top_gains": [
+      0.8,
+      0.1,
+      1.5,
+      4300.0
+    ],
+    "fan_feedback_gain": 0
+  },
+  "stop_verification": {
+    "confirmed": true,
+    "rpm": 0,
+    "target_rpm": 0,
+    "duty": 0
+  }
+}

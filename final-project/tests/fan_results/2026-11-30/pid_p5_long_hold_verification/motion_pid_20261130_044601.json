@@ -1,0 +1,37 @@
+{
+  "outcome": "complete",
+  "events": [],
+  "probes": [],
+  "results": [
+    {
+      "target": "middle",
+      "hold_seconds": 25.000000000002114,
+      "end_s": 46.920000000001735,
+      "adc": 2367
+    }
+  ],
+  "settings": {
+    "kp": 5.0,
+    "ki": 0.5,
+    "kd": 2.2,
+    "hover_rpm": 4158,
+    "control_interval_s": 0.02,
+    "targets": [
+      "middle"
+    ],
+    "derivative_filter_s": 0.03,
+    "hold_seconds": 25.0,
+    "target_distances_mm": {
+      "middle": 414.30232558139534
+    },
+    "host_median_samples": 1,
+    "setpoint_rate_mm_s": 20.0,
+    "rpm_rise_rate_per_s": 0.0
+  },
+  "stop_verification": {
+    "confirmed": true,
+    "rpm": 0,
+    "target_rpm": 0,
+    "duty": 0
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "conversation_cutoff": "2026-11-30T19:50:38Z: try it. play with it. it's yors",
+  "last_run_before_cutoff": "motion_pid_20261130_144804",
+  "source": "accepted_143050 plus seven recorded edit commands through 19:47:48 UTC",
+  "serial_only_difference": "Persistent ST-LINK device path instead of ttyACM0",
+  "restored_sha256": {
+    "tune_height_pid.py": "bef91226e1c968fae06e56bce453c789811daa929fc2009e8c944f61bae6deda",
+    "height_pid.py": "ec1f77e7c4fefa9c4ce3ef8d986966cacfc3024a29ccdaca3cbcea07259b1e91",
+    "ball_zone.py": "4b13563fadd1f31f436d5c007378279ea7fbcc9d78b9ba4c3c112f75d120ffd2",
+    "motion_lab.py": "fdf257399d576fa334afd7b17ddde327001fe6081422877e88b24b4a561de85c",
+    "tune_ball_hover.py": "35ce8eaff64ab1f34868827adf1352d5f7464931d78cdd31d959f1bbcdefd252",
+    "demo.py": "4941a43f645612afab07d7702c7220bd2a4ba4662fc26faf9ada47b6b212516b"
+  },
+  "run_requested_at": "2026-11-30T19:47:58Z"
+}

@@ -1,0 +1,16 @@
+{
+  "settings": {
+    "baseline_rpm": 4000,
+    "burst_rpm": 5150,
+    "burst_seconds": 2.0,
+    "observe_seconds": 20.0,
+    "cutoff_adc": 3200
+  },
+  "cutoff_adc": 3200,
+  "outcome": "observation complete",
+  "baseline_adc": 1275,
+  "burst_start_elapsed_s": 8.7725,
+  "burst_command_duration_s": 2.009,
+  "peak_adc": 2580,
+  "peak_measured_rpm": 5100
+}

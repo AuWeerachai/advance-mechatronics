@@ -1,0 +1,33 @@
+{
+  "outcome": "complete",
+  "events": [],
+  "probes": [],
+  "results": [
+    {
+      "target": "middle",
+      "hold_seconds": 10.019999999999786,
+      "end_s": 31.680000999999415,
+      "adc": 2374
+    }
+  ],
+  "settings": {
+    "kp": 4.0,
+    "ki": 0.0,
+    "kd": 2.2,
+    "hover_rpm": 4158,
+    "control_interval_s": 0.02,
+    "targets": [
+      "middle"
+    ],
+    "derivative_filter_s": 0.03,
+    "hold_seconds": 10.0,
+    "target_distances_mm": {
+      "middle": 414.30232558139534
+    },
+    "host_median_samples": 1,
+    "setpoint_rate_mm_s": 20.0
+  },
+  "command": "python3 -u tests/tune_height_pid.py --kp 4 --ki 0 --kd 2.2 --targets middle --hold-seconds 10 --seconds 70 --setpoint-rate 20",
+  "validation": "Middle band 2250-2450 ADC held continuously for 10.02 s after the reference reached its final position; user visually confirmed the behavior. This is a host-driven bench test, not yet incorporated into the game firmware.",
+  "binary_sha256": "aa5ae21e62450f5a40f1f5f98409f095121a78efb02b02f5e255a4826f43b13c"
+}

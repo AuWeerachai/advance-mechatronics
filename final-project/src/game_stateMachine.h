@@ -49,6 +49,7 @@ const struct TargetStatus * readTargetCurrent(void);
 void initAllStateMachines(void);
 void resetPumpStateMachine(void);
 void runGameStateMachine(struct Event event);
+uint32_t advancePumpStroke(enum PumpState *state, enum EventType limit);
 void runPumpStateMachine(struct Event event);
 void runCycleStateMachine(struct Event event);
 enum GameState readGameState(void);

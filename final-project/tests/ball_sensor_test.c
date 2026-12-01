@@ -36,10 +36,17 @@ int main(void)
             writeSerialText("Ball A0 / PA3 | ADC: ");
             writeSerialNumber(reading);
             writeSerialText(" | Ball center: ");
-            writeSerialNumber(distance / 10);
-            writeSerialText(".");
-            writeSerialNumber(distance % 10);
-            writeSerialText(" cm");
+            if(distance == 0)
+            {
+                writeSerialText("out of range");
+            }
+            else
+            {
+                writeSerialNumber(distance / 10);
+                writeSerialText(".");
+                writeSerialNumber(distance % 10);
+                writeSerialText(" cm");
+            }
             writeSerialText("\r\n");
         }
         serviceSerialOutput();

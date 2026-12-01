@@ -22,6 +22,8 @@ C_SOURCES = src/main.c \
 			src/game_stateMachine.c \
 			src/serial.c \
 			src/sensors.c \
+			src/ball_calibration.c \
+			src/ball_height_control.c \
 			src/motor.c \
 			src/led.c \
 			src/fan_control.c \
@@ -42,10 +44,29 @@ S_SOURCES = hardware/startup_stm32f4xx.s
 OBJECTS = $(addprefix build/,$(C_SOURCES:.c=.o) $(S_SOURCES:.s=.o))
 HEADERS = $(wildcard *.h src/*.h hardware/*.h hardware-edited/*.h)
 
-.PHONY: all clean air-led-test clock-start-test motor-test motor-position-test button-test ball-sensor-test target-led-test
+.PHONY: all clean air-led-test clock-start-test motor-test motor-position-test button-test ball-sensor-test target-led-test fan-test fan-speed-test ball-fan-test
 
 # Default target rule
 all: build/main.bin
+
+.PHONY: game-dev
+game-dev: build/game_dev.bin
+
+build/game_dev.elf: $(C_SOURCES) $(S_SOURCES) $(HEADERS) linker.ld Makefile
+	mkdir -p build
+	$(CC) $(CFLAGS) -DGAME_CONTROLLER_DEV=1 $(LDFLAGS) $(C_SOURCES) $(S_SOURCES) -o $@
+
+build/game_dev.bin: build/game_dev.elf
+	$(OBJCOPY) -O binary $< $@
+
+.PHONY: motion-bench
+motion-bench: build/motion_bench.bin
+
+build/motion_bench.elf: $(filter-out build/src/main.o,$(OBJECTS)) build/tests/motion_bench.o linker.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out build/src/main.o,$(OBJECTS)) build/tests/motion_bench.o -o $@
+
+build/motion_bench.bin: build/motion_bench.elf
+	$(OBJCOPY) -O binary $< $@
 
 air-led-test: build/air_led_test.bin
 
@@ -78,12 +99,47 @@ POSITION_TEST_OBJECTS = build/tests/motor_position_test.o build/src/motor.o buil
 
 motor-position-test: build/motor_position_test.bin
 
+fan-test: build/fan_test.bin
+
+fan-speed-test: build/fan_speed_test.bin
+
+ball-fan-test: build/ball_fan_test.bin
+
+build/tests/ball_fan_test.o: tests/ball_fan_test.h
+
+build/ball_fan_test.elf: $(filter-out build/src/main.o,$(OBJECTS)) build/tests/ball_fan_test.o linker.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out build/src/main.o,$(OBJECTS)) build/tests/ball_fan_test.o -o $@
+
+build/ball_fan_test.bin: build/ball_fan_test.elf
+	$(OBJCOPY) -O binary $< $@
+
+build/fan_speed_test.elf: $(filter-out build/src/main.o,$(OBJECTS)) build/tests/fan_speed_test.o linker.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out build/src/main.o,$(OBJECTS)) build/tests/fan_speed_test.o -o $@
+
+build/fan_speed_test.bin: build/fan_speed_test.elf
+	$(OBJCOPY) -O binary $< $@
+
+build/fan_test.elf: $(filter-out build/tests/motor_position_test.o,$(POSITION_TEST_OBJECTS)) build/hardware-edited/stm32f446xx_interruptcontroller_mort.o build/tests/fan_test.o linker.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out build/tests/motor_position_test.o,$(POSITION_TEST_OBJECTS)) build/hardware-edited/stm32f446xx_interruptcontroller_mort.o build/tests/fan_test.o -o $@
+
+build/fan_test.bin: build/fan_test.elf
+	$(OBJCOPY) -O binary $< $@
+
 button-test: build/button_test.bin
 
 build/button_test.elf: $(filter-out build/tests/motor_position_test.o,$(POSITION_TEST_OBJECTS)) build/tests/button_test.o linker.ld
 	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out build/tests/motor_position_test.o,$(POSITION_TEST_OBJECTS)) build/tests/button_test.o -o $@
 
 build/button_test.bin: build/button_test.elf
+	$(OBJCOPY) -O binary $< $@
+
+.PHONY: lever-hand-test
+lever-hand-test: build/lever_hand_test.bin
+
+build/lever_hand_test.elf: $(filter-out build/src/main.o,$(OBJECTS)) build/tests/lever_hand_test.o linker.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out build/src/main.o,$(OBJECTS)) build/tests/lever_hand_test.o -o $@
+
+build/lever_hand_test.bin: build/lever_hand_test.elf
 	$(OBJCOPY) -O binary $< $@
 
 ball-sensor-test: build/ball_sensor_test.bin

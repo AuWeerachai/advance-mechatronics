@@ -23,6 +23,23 @@
 #define PORTD_AFR2_REGISTER (PORTD_BASE_ADDRESS + 0x24)
 #define PORTF_MODER_REGISTER (GPIOF_BASE_MORT + 0x0)
 #define PORTF_PUPDR_REGISTER (GPIOF_BASE_MORT + 0xC)
+#define PORTF_IDR_REGISTER (GPIOF_BASE_MORT + 0x10)
+
+// External start button, D2 / PF15. Pressing the switch connects it to ground.
+void initStartButtonPin(void)
+{
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOF, ENABLE);
+    volatile uint32_t *reg = (volatile uint32_t *)PORTF_MODER_REGISTER;
+    *reg &= ~0xC0000000U;
+    reg = (volatile uint32_t *)PORTF_PUPDR_REGISTER;
+    *reg = (*reg & ~0xC0000000U) | 0x40000000U;
+}
+
+uint32_t startButtonPinPressed(void)
+{
+    volatile uint32_t *reg = (volatile uint32_t *)PORTF_IDR_REGISTER;
+    return (*reg & 0x8000U) == 0;
+}
 #define PORTC_IDR_REGISTER (PORTC_BASE_ADDRESS + 0x10)
 #define PORTE_MODER_REGISTER (GPIOE_BASE_MORT + 0x00)
 #define PORTE_OTYPER_REGISTER (GPIOE_BASE_MORT + 0x04)
@@ -72,8 +89,7 @@
 #define GPIO_9_AFR2_AF7 ((uint32_t)0x70)
 #define GPIO_PA3_MODE_MASK ((uint32_t)0xC0)
 #define GPIO_PC0_MODE_MASK ((uint32_t)0x3)
-#define PORTF_MODER_PIN7_MASK ((uint32_t)0xC000)
-#define PORTF_PUPDR_PIN7_MASK ((uint32_t)0xC000)
+#define GPIO_PC3_MODE_MASK ((uint32_t)0xC0)
 #define PORTC_MODER_PIN9_MASK ((uint32_t)0x000C0000)
 #define PORTC_PUPDR_PIN9_MASK ((uint32_t)0x000C0000)
 #define PORTC_PUPDR_PIN9_PULLUP ((uint32_t)0x00040000)
@@ -94,6 +110,7 @@
 // PD12: digital input for the fan tachometer interrupt.
 #define PORTD_MODER_PIN12_MASK ((uint32_t)0x03000000)
 #define PORTD_PUPDR_PIN12_MASK ((uint32_t)0x03000000)
+#define PORTD_PUPDR_PIN12_PULL_UP ((uint32_t)0x01000000)
 
 // Air LEDs: PD3-PD7, PE2-PE4, PG2-PG3.
 #define PORTD_ODR_AIR_LED_MASK ((uint32_t)0xF8)
@@ -171,7 +188,7 @@ void initGpioA3AsAnalog(void)
     *reg_pointer = *reg_pointer & ~GPIO_PA3_MODE_MASK; // No internal pull.
 }
 
-// Analog inputs: hand 
+// Hand Sharp output: CN11 pin 38 / PC0, ADC3 channel 10.
 void initGpioC0AsAnalog(void)
 {
     volatile uint32_t * reg_pointer;
@@ -184,17 +201,17 @@ void initGpioC0AsAnalog(void)
     *reg_pointer = *reg_pointer & ~GPIO_PC0_MODE_MASK; // No internal pull.
 }
 
-// Pumping lever: CN11 pin 11 / PF7, ADC3 channel 5.
-void initGpioF7AsAnalog(void)
+// Pumping lever wiper: CN11 pin 37 / PC3, ADC3 channel 13.
+void initGpioC3AsAnalog(void)
 {
     volatile uint32_t * reg_pointer;
 
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOF, ENABLE);
-    reg_pointer = (volatile uint32_t *)PORTF_MODER_REGISTER;
-    *reg_pointer = *reg_pointer & ~PORTF_MODER_PIN7_MASK;
-    *reg_pointer = *reg_pointer | PORTF_MODER_PIN7_MASK; // Bits 15:14 = 11: analog.
-    reg_pointer = (volatile uint32_t *)PORTF_PUPDR_REGISTER;
-    *reg_pointer = *reg_pointer & ~PORTF_PUPDR_PIN7_MASK; // No internal pull.
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOC, ENABLE);
+    reg_pointer = (volatile uint32_t *)PORTC_MODER_REGISTER;
+    *reg_pointer = *reg_pointer & ~GPIO_PC3_MODE_MASK;
+    *reg_pointer = *reg_pointer | GPIO_PC3_MODE_MASK; // Bits 7:6 = 11: analog.
+    reg_pointer = (volatile uint32_t *)PORTC_PUPDR_REGISTER;
+    *reg_pointer = *reg_pointer & ~GPIO_PC3_MODE_MASK; // No internal pull.
 }
 
 // Clock END sensor: CN8 pin 4 / PC9 (D44).
@@ -282,7 +299,8 @@ void initGpioD12AsFanTachInput(void)
     reg_pointer = (volatile uint32_t *)PORTD_MODER_REGISTER;
     *reg_pointer = *reg_pointer & ~PORTD_MODER_PIN12_MASK; // Bits 25:24 = 00: input.
     reg_pointer = (volatile uint32_t *)PORTD_PUPDR_REGISTER;
-    *reg_pointer = *reg_pointer & ~PORTD_PUPDR_PIN12_MASK; // External pull-up to 3.3 V.
+    *reg_pointer = *reg_pointer & ~PORTD_PUPDR_PIN12_MASK;
+    *reg_pointer = *reg_pointer | PORTD_PUPDR_PIN12_PULL_UP; // Bits 25:24 = 01: internal pull-up for the open-collector tach output.
 }
 
 void initGpioAirLEDs(void)

@@ -20,7 +20,8 @@ interruptcontroller_mort.c/h
 serial.c/h      Buffered ready-only UART; no runtime UART wait loops.
 led.c/h         Air LED pin array and absolute updates of the first N LEDs.
 motor.c/h       Fan PWM and separate motor direction/enable PWM commands.
-fan_control.c/h Map hand distance and available air to fan duty.
+ball_height_control.c/h  Map hand distance to ball position and correct the requested fan RPM.
+fan_control.c/h  Compare requested and measured RPM and limit PWM to available air.
 game_config.h   Game rules, target distances, sample intervals and air settings.
 config_output.h Fan and motor PWM, fan hand mapping, motor play power, LED counts
                 and serial status interval.
@@ -41,10 +42,9 @@ Game behavior with the default rules
 1. WELCOME: fan duty is zero. Read the external START button only in this state.
    After a stable release, a press stable for 30 ms posts START_BUTTON_PRESSED.
    Every bounce restarts the stability timer. There is no delay or wait loop.
-   The game starts only when END is clear and all target distances are set.
-   Hand detection never starts the game; the hand controls fan duty during play.
+   The external PF15 button starts play when END is clear. The hand commands ball height.
 2. Start with 100% air, reset pump progress and choose a random target LED.
-3. REPOSITIONING lasts the full 4 seconds. Early arrival does not shorten it.
+3. REPOSITIONING lasts 100 seconds from the moment the target is selected.
 4. At the reposition deadline, read the ball distance. Outside +/-3 cm or an
    invalid reading fails immediately and returns to WELCOME with zero fan duty.
 5. Otherwise enter HOLDING for the next full 4 seconds. Accumulate time within
@@ -57,8 +57,7 @@ Game behavior with the default rules
    also ends the game. Result and completed round count remain available.
 8. During PLAYING the button is not read, and START_BUTTON_PRESSED is ignored.
    Returning to WELCOME resets debounce: require a stable release followed by
-   a new stable press. A held button cannot restart. Serial h can simulate a
-   debounced press while in WELCOME; END must still be clear.
+   a new stable press. A held button cannot restart the game.
 
 Ball sampling occurs every 10 ms. Each sample describes the following interval.
 An interval longer than BALL_SAMPLE_MAX_GAP_US is not credited. Time beyond
@@ -72,19 +71,31 @@ Pumping, air and hand control run during both round phases
 - Lever raw ADC <15 arms the stroke; >=170 reaches maximum; returning below15
   completes one stroke. Holding an endpoint cannot count twice. Partial motion
   does not count. The simplified rule accepts min-max-min, including hesitations.
-- 2 complete strokes add 10 percentage points of air, capped at 100%.
+- 1 complete stroke adds 10 percentage points of air, capped at 100%.
 - Air loses 3 percentage points per elapsed second. Pump progress resets after
   each reward and when the game starts/stops, not at each target change.
-- Hand distance 20-70 cm maps to 0-100% PWM duty. Invalid readings command 0%.
-  Air caps that duty: 30% air limits the command to at most 30% PWM.
+- With the hand absent or outside the calibrated 20–64 cm command range, the
+  fan drive stays off. An invalid reading removes drive on its first check.
+  Ten consecutive valid 10 ms samples enable it again.
+  The height loop runs every 20 ms and the fan speed loop every 50 ms.
+  Available air caps actual PWM, including during spin-up.
 - Zero air stops the fan command but does not itself end the game. Pumping can
   restore air; the ball still has to meet its current round deadline.
-- The ball sensor judges target position. The hand sensor commands the fan.
-  RPM is measured for monitoring; there is no RPM feedback controller.
+- The selected LED scores the ball against its physical height, within 30 mm.
+  The player sets the position command with the hand sensor.
+
+Hand-to-ball position mapping for position control
+
+The hand Sharp points upward. Measure the hand distance up from its sensor.
+The ball Sharp points downward. Measure the ball distance down from its face.
+At the starting position, 20 cm hand maps to 68.5 cm ball. At the other end,
+64 cm hand maps to 17.5 cm ball. Interpolate linearly between these endpoints:
+    ball distance (cm) = 68.5 - (hand distance in cm - 20) * 51 / 44
+The midpoint is 42 cm hand and 43.0 cm ball. Raising the hand commands the ball to rise.
 
 Serial
 
-h=simulate accepted START press, p=one complete stroke, t=timeout, x=stop, ?=help.
+p=one complete stroke, t=timeout, x=stop, ?=help. The button starts play.
 Status is scheduled every 0.5 s: phase, target, ball, accumulated holding time,
 hand, pump progress, elapsed game time, air, air LED count and RPM.
 A zero ball distance means an invalid/out-of-range reading, not a ball at 0 cm.
@@ -92,16 +103,14 @@ If the UART is busy, game processing continues and that status message is skippe
 
 Hardware integration pending
 
-Target distances are measured DOWN from the top Sharp sensor to the ball at
-that LED. They remain 0 in game_config.h until measured; startup explains this
-and the game cannot start with those unknown values. Tests supply separate
-example distances without changing production settings.
+The three LED centers are 239, 403 and 565 mm below the ball sensor face.
+The game uses distances from the replacement Sharp calibration for scoring.
 
 The air LEDs now follow the game air level: writeAirLEDs(airLevel / AIR_PER_LED).
 Each call sets all 10 outputs, following the corrected LED1-LED10 order in wiring/pin_assignments.txt.
 They start OFF, show 10 LEDs at game start, decrease with air use, increase when
 pumping, and turn OFF when the game ends. The common-ground LED connection in
-the image is implemented as HIGH = ON. Target LEDs remain logical until assigned.
+the image is implemented as HIGH = ON. Target LEDs use PE10, PE12 and PE14.
 
 Motor 1A/2A inputs are PC12/PD2, with PF6 AF3/TIM10_CH1 as enable PWM.
 initMotor starts stopped. writeMotorPower accepts -1000 to +1000,
@@ -116,19 +125,9 @@ Motor PWM uses Lab 5's 30 kHz: Timer 10 clock 180 MHz, PSC = 0, ARR = 5999.
 Automatic return-to-HOME and encoder control are not implemented by this pin
 update. PC10/PC11 are reserved for the encoder shown in the image.
 
-Five signal assignments remain pending, as requested: targetLED_1, targetLED_2,
-targetLED_3, external start button, and speaker/amplifier signal. Speaker code
-remains deferred. Existing SHARP sensor, serial, fan PWM and proposed fan tach
-pins stay unchanged. All applied and pending pins are in wiring/pin_assignments.txt.
-
-The BOM start button is Adafruit 1190, a 60 mm red arcade button with an optional
-LED. Its switch is normally open and closes when pressed:
-https://www.adafruit.com/product/1190
-Planned input connection is the switch to GND and a GPIO pull-up to 3.3 V,
-so the electrical level is LOW when pressed. readStartButton() normalizes this
-to 1=pressed, 0=released. That function currently returns released because the
-GPIO pin is unassigned. Replace its placeholder and initialize the pin once
-hardware is confirmed. The button LED is a separate output, not implemented.
+The speaker output is pending. The external start button uses PF15 / D2.
+Its normally open switch closes to ground when pressed. The GPIO pull-up
+holds it HIGH when released. readStartButton() returns 1 when pressed.
 START_BUTTON_DEBOUNCE_US in config_sensor.h sets the debounce interval.
 
 Sensor audit against the downloaded Team#3 BOM:
@@ -140,7 +139,7 @@ Sensor audit against the downloaded Team#3 BOM:
 - Lever potentiometer and two EE-SX1042 motor sensors are in the code. HOME
   is read on PC8 and recorded; END on PC9 ends play. Both read 1 when blocked. Motor pins/PWM
   are implemented; running power and homing still need hardware setup.
-- Fan tach support is implemented but remains disabled pending pin confirmation.
+- PD12 measures tach pulse periods for speed feedback.
 The firmware uses the existing register drivers and links without added libraries.
 
 Ordered fan: Sanyo Denki 9GA0812P4G0011, from the BOM purchase link.
@@ -152,15 +151,9 @@ the final 1 denotes the model without ribs. The pulse-sensor description on
 p. 618 gives two pulses per revolution and an open-collector output.
 
 The report's proposed tach pin is PD12. Its EXTI line 12 interrupt driver is
-implemented, but FAN_TACH_CONNECTED stays 0 until wiring is confirmed. When
-enabled, use an external tach pull-up to 3.3 V (report: 10 kOhm). Each rising
-edge calls EXTI15_10_IRQHandler, which clears the pending flag and adds 1 to
-the pulse count. The main loop reads that count every 0.5 s without resetting it:
-RPM = pulse difference * 60,000 / elapsed milliseconds / pulses per revolution.
-Elapsed time is truncated to whole milliseconds to keep arithmetic 32-bit.
-Zero pulses over a sample window gives 0 RPM. The 16-bit count wraps after 65535;
-at the rated speed, a normal 0.5 s window contains about 113 pulses. The interval
-must contain fewer than 65536 pulses. Timer 4 is no longer used.
+enabled. PD12 uses an internal pull-up. Every 50 ms the game reads the mean
+pulse period and calculates RPM = 60,000,000 / (2 * period in microseconds).
+A stale pulse train reports zero RPM.
 The interrupt setup follows the GPIO EXTI pattern from Lecture 11 and Lab 4:
 SYSCFG selects PD12; EXTI selects rising edges; NVIC enables EXTI15_10.
 
@@ -178,6 +171,11 @@ The tach interrupt only updates its pulse count; the main loop posts RPM events.
 The interrupt does not access the event queue.
 
 Build: make
+For hand and fan measurements, build with make game-dev and flash build/game_dev.bin.
+The external button starts untimed play with 100% air. The END sensor and serial x
+still stop play, and fan feedback protection remains active. Run
+python3 -s tests/log_game_response.py to log hand, requested/measured ball distance,
+requested/measured fan RPM, PWM, and air. Flash build/main.bin to restore game rules.
 Local verification: python3 tests/run.py
 Tests cover EXTI routing and pulse counting, shared interrupt filtering,
 pulse/time wrap, button bounce/release/rearming and no button reads during play,

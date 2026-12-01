@@ -1,0 +1,38 @@
+[
+  {
+    "settings": {
+      "baseline_rpm": 4000,
+      "burst_rpm": 5200,
+      "burst_seconds": 1.0,
+      "observe_seconds": 20.0
+    },
+    "cutoff_adc": 3000,
+    "outcome": "observation complete",
+    "baseline_adc": 1277,
+    "burst_start_elapsed_s": 7.2381,
+    "burst_command_duration_s": 1.007,
+    "peak_adc": 1359,
+    "peak_measured_rpm": 5040
+  },
+  {
+    "settings": {
+      "baseline_rpm": 4000,
+      "burst_rpm": 5200,
+      "burst_seconds": 2.0,
+      "observe_seconds": 20.0
+    },
+    "cutoff_adc": 3000,
+    "outcome": "ADC cutoff reached",
+    "baseline_adc": 1273,
+    "burst_start_elapsed_s": 13.8567,
+    "burst_command_duration_s": 2.009,
+    "cutoff_sample": {
+      "elapsed_s": 17.3912,
+      "adc": 3052,
+      "rpm": 4320
+    },
+    "peak_adc": 3052,
+    "peak_measured_rpm": 5220,
+    "cutoff_after_burst_start_s": 3.535
+  }
+]

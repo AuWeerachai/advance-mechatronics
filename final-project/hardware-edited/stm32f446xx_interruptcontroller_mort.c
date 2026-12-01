@@ -1,5 +1,6 @@
 #include "stm32f446xx_interruptcontroller_mort.h"
 #include "stm32f446xx_rcc_mort.h"
+#include "stm32f446xx_timer_mort.h"
 
 // Register addresses.
 #define EXTI_IMR_REGISTER (EXTI_BASE_MORT + 0x00)
@@ -21,6 +22,13 @@
 // Only the interrupt handler changes this count after initialization.
 // A 16-bit count wraps from 65535 to 0.
 static volatile uint16_t fanTachPulses;
+static volatile uint32_t fanTachVersion;
+static volatile uint32_t fanTachLastEdge;
+static volatile uint32_t fanTachPeriodSum;
+static volatile uint32_t fanTachPeriodCount;
+static uint32_t fanTachPeriods[4];
+static uint32_t fanTachPeriodIndex;
+static uint32_t fanTachHasEdge;
 
 void initFanTachInterrupt(void)
 {
@@ -32,6 +40,12 @@ void initFanTachInterrupt(void)
     reg_pointer = (volatile uint32_t *)EXTI_IMR_REGISTER;
     *reg_pointer = *reg_pointer & ~EXTI_IMR_LINE12_ENABLE;
     fanTachPulses = 0;
+    fanTachVersion = 0;
+    fanTachLastEdge = 0;
+    fanTachPeriodSum = 0;
+    fanTachPeriodCount = 0;
+    fanTachPeriodIndex = 0;
+    fanTachHasEdge = 0;
 
     // Connect Port D pin 12 to EXTI line 12.
     reg_pointer = (volatile uint32_t *)SYSCFG_EXTICR4_REGISTER;
@@ -62,6 +76,27 @@ uint32_t readFanTachPulses(void)
     return fanTachPulses;
 }
 
+uint32_t readFanTachPeriodUs(void)
+{
+    uint32_t version;
+    uint32_t sum;
+    uint32_t count;
+    uint32_t lastEdge;
+    // Repeat if an interrupt changes the snapshot during this read.
+    do
+    {
+        version = fanTachVersion;
+        sum = fanTachPeriodSum;
+        count = fanTachPeriodCount;
+        lastEdge = fanTachLastEdge;
+    } while((version & 1U) != 0 || version != fanTachVersion);
+    if(count == 0 || readTimer2() - lastEdge > 250000U)
+    {
+        return 0;
+    }
+    return sum / count;
+}
+
 // This name must match the interrupt vector in the supplied startup file.
 void EXTI15_10_IRQHandler(void)
 {
@@ -80,5 +115,38 @@ void EXTI15_10_IRQHandler(void)
         reg_pointer = (volatile uint32_t *)EXTI_PR_REGISTER;
         *reg_pointer = EXTI_PR_LINE12_FLAG_MASK;
         fanTachPulses = (uint16_t)(fanTachPulses + 1);
+        {
+            uint32_t now = readTimer2();
+            uint32_t period = now - fanTachLastEdge;
+            // Ignore edges too close together for this fan. Keep the previous
+            // valid edge so one short glitch cannot create a false high speed.
+            if(fanTachHasEdge == 0 || period >= 2000U)
+            {
+                fanTachVersion = fanTachVersion + 1;
+                if(fanTachHasEdge != 0 && period <= 250000U)
+                {
+                    if(fanTachPeriodCount == 4)
+                    {
+                        fanTachPeriodSum = fanTachPeriodSum - fanTachPeriods[fanTachPeriodIndex];
+                    }
+                    else
+                    {
+                        fanTachPeriodCount = fanTachPeriodCount + 1;
+                    }
+                    fanTachPeriods[fanTachPeriodIndex] = period;
+                    fanTachPeriodSum = fanTachPeriodSum + period;
+                    fanTachPeriodIndex = (fanTachPeriodIndex + 1) % 4;
+                }
+                else
+                {
+                    fanTachPeriodCount = 0;
+                    fanTachPeriodSum = 0;
+                    fanTachPeriodIndex = 0;
+                }
+                fanTachLastEdge = now;
+                fanTachHasEdge = 1;
+                fanTachVersion = fanTachVersion + 1;
+            }
+        }
     }
 }

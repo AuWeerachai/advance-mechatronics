@@ -1,0 +1,50 @@
+{
+  "outcome": "upper sensor limit reached during middle",
+  "events": [
+    {
+      "time_s": 19.400001999999677,
+      "event": "reset_integral",
+      "previous_target": "bottom",
+      "next_target": "middle",
+      "previous_integral_rpm": -100.46091549301741
+    }
+  ],
+  "probes": [],
+  "results": [
+    {
+      "target": "bottom",
+      "hold_seconds": 5.019999999999895,
+      "end_s": 19.400001999999677,
+      "adc": 2023
+    }
+  ],
+  "settings": {
+    "kp": 5.0,
+    "ki": 0.5,
+    "kd": 1.2,
+    "hover_rpm": 4158,
+    "control_interval_s": 0.02,
+    "targets": [
+      "bottom",
+      "middle",
+      "top"
+    ],
+    "derivative_filter_s": 0.03,
+    "hold_seconds": 5.0,
+    "target_distances_mm": {
+      "bottom": 565,
+      "middle": 403.0,
+      "top": 239
+    },
+    "host_median_samples": 1,
+    "setpoint_rate_mm_s": 20.0,
+    "rpm_rise_rate_per_s": 0.0,
+    "reset_integral_on_target_change": true
+  },
+  "stop_verification": {
+    "confirmed": true,
+    "rpm": 0,
+    "target_rpm": 0,
+    "duty": 0
+  }
+}

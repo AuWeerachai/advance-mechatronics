@@ -1,0 +1,512 @@
+[
+  {
+    "run": "tests/fan_results/2026-11-30/demo/validated_10s",
+    "outcome": "complete",
+    "settings": {
+      "kp": 2.0,
+      "ki": 0.8,
+      "kd": 0.5,
+      "hover_rpm": 3950.0,
+      "control_interval_s": 0.02,
+      "targets": [
+        "bottom",
+        "middle",
+        "top"
+      ],
+      "derivative_filter_s": 0.03,
+      "hold_seconds": 10.0,
+      "target_distances_mm": {
+        "bottom": 565,
+        "middle": 392.2710280373832,
+        "top": 239
+      },
+      "host_median_samples": 1,
+      "setpoint_rate_mm_s": 0,
+      "rpm_rise_rate_per_s": 0,
+      "reset_integral_on_target_change": true,
+      "catch_middle_adc": 0,
+      "middle_setpoint_rate_mm_s": 0,
+      "catch_bottom_adc": 1500,
+      "target_adc": {
+        "bottom": 1950,
+        "middle": 2415,
+        "top": 2915
+      },
+      "top_hold_gains": [
+        1.5,
+        0.5,
+        0.5,
+        4050.0
+      ],
+      "center_boost": {
+        "rpm": 80,
+        "duration": 0.15,
+        "wait_seconds": 1.0,
+        "cooldown_seconds": 1.0,
+        "window_seconds": 0.5,
+        "minimum_error_adc": 10,
+        "maximum_still_speed_adc": 20
+      },
+      "center_targets": [
+        "middle"
+      ],
+      "center_tolerance_adc": 40.0,
+      "center_window_seconds": 0.2,
+      "history_dip_guard": true,
+      "brake_sensor_dip": false,
+      "next_gains": [
+        3.0,
+        1.0,
+        0.8,
+        3950.0
+      ],
+      "center_hold_fraction": 0.8,
+      "middle_integral_limit_rpm": 100.0,
+      "integral_limit_rpm": 500.0,
+      "integral_rise_reset_mm": 0,
+      "rising_d_only": false,
+      "top_gains": [
+        0.8,
+        0.1,
+        1.5,
+        4300.0
+      ],
+      "fan_feedback_gain": 0
+    },
+    "phases": {
+      "bottom": {
+        "hold_completed": true,
+        "last5_adc_mean": 1956.3,
+        "last5_adc_min": 1888,
+        "last5_adc_max": 2045,
+        "last5_rpm_mean": 3986,
+        "phase_adc_max": 2108
+      },
+      "middle": {
+        "hold_completed": true,
+        "last5_adc_mean": 2392.3,
+        "last5_adc_min": 2369,
+        "last5_adc_max": 2415,
+        "last5_rpm_mean": 4087,
+        "phase_adc_max": 2426
+      },
+      "top": {
+        "hold_completed": true,
+        "last5_adc_mean": 2861.3,
+        "last5_adc_min": 2644,
+        "last5_adc_max": 3063,
+        "last5_rpm_mean": 4195,
+        "phase_adc_max": 3063
+      }
+    },
+    "rest_adc_mean": 1293.9
+  },
+  {
+    "run": "tests/fan_results/2026-11-30/accepted_143050/trial",
+    "outcome": "complete",
+    "settings": {
+      "kp": 2.0,
+      "ki": 0.8,
+      "kd": 0.5,
+      "hover_rpm": 3950.0,
+      "control_interval_s": 0.02,
+      "targets": [
+        "bottom",
+        "middle",
+        "top"
+      ],
+      "derivative_filter_s": 0.03,
+      "hold_seconds": 10.0,
+      "target_distances_mm": {
+        "bottom": 565,
+        "middle": 399.93457943925233,
+        "top": 239
+      },
+      "host_median_samples": 1,
+      "setpoint_rate_mm_s": 0,
+      "rpm_rise_rate_per_s": 0,
+      "reset_integral_on_target_change": true,
+      "repair_approach": true,
+      "catch_middle_adc": 0,
+      "middle_setpoint_rate_mm_s": 0,
+      "catch_bottom_adc": 1500,
+      "target_adc": {
+        "bottom": 1950,
+        "middle": 2390,
+        "top": 2915
+      },
+      "top_hold_gains": [
+        0.8,
+        0.4,
+        0.35,
+        4150.0
+      ],
+      "center_boost": {
+        "rpm": 0,
+        "duration": 0.15,
+        "wait_seconds": 1.0,
+        "cooldown_seconds": 1.0,
+        "window_seconds": 0.5,
+        "minimum_error_adc": 10,
+        "maximum_still_speed_adc": 20
+      },
+      "center_targets": [
+        "middle",
+        "top"
+      ],
+      "center_tolerance_adc": 25.0,
+      "center_window_seconds": 0.2,
+      "history_dip_guard": true,
+      "brake_sensor_dip": false,
+      "next_gains": [
+        3.0,
+        1.0,
+        0.8,
+        3950.0
+      ],
+      "center_hold_fraction": 0.8,
+      "middle_integral_limit_rpm": 150.0,
+      "integral_limit_rpm": 500.0,
+      "integral_rise_reset_mm": 0,
+      "rising_d_only": false,
+      "top_gains": [
+        0.6,
+        0.1,
+        2.0,
+        4250.0
+      ],
+      "fan_feedback_gain": 0
+    },
+    "phases": {
+      "bottom": {
+        "hold_completed": true,
+        "last5_adc_mean": 1947.4,
+        "last5_adc_min": 1886,
+        "last5_adc_max": 2016,
+        "last5_rpm_mean": 3977,
+        "phase_adc_max": 2199
+      },
+      "middle": {
+        "hold_completed": true,
+        "last5_adc_mean": 2400.6,
+        "last5_adc_min": 2383,
+        "last5_adc_max": 2426,
+        "last5_rpm_mean": 3982,
+        "phase_adc_max": 2426
+      },
+      "top": {
+        "hold_completed": true,
+        "last5_adc_mean": 2904.3,
+        "last5_adc_min": 2855,
+        "last5_adc_max": 2954,
+        "last5_rpm_mean": 4256,
+        "phase_adc_max": 2994
+      }
+    },
+    "rest_adc_mean": 1316.4
+  },
+  {
+    "run": "build/fan_logs/motion_pid_20261130_144804",
+    "outcome": "ambiguous sensor crossing did not recover",
+    "settings": {
+      "kp": 2.0,
+      "ki": 0.8,
+      "kd": 0.5,
+      "hover_rpm": 3950.0,
+      "control_interval_s": 0.02,
+      "targets": [
+        "bottom",
+        "middle",
+        "top"
+      ],
+      "derivative_filter_s": 0.03,
+      "hold_seconds": 10.0,
+      "target_distances_mm": {
+        "bottom": 565,
+        "middle": 399.93457943925233,
+        "top": 239
+      },
+      "host_median_samples": 1,
+      "setpoint_rate_mm_s": 0,
+      "rpm_rise_rate_per_s": 0,
+      "reset_integral_on_target_change": true,
+      "repair_approach": true,
+      "catch_middle_adc": 0,
+      "middle_setpoint_rate_mm_s": 0,
+      "catch_bottom_adc": 1500,
+      "target_adc": {
+        "bottom": 1950,
+        "middle": 2390,
+        "top": 2915
+      },
+      "top_hold_gains": [
+        0.8,
+        0.4,
+        0.35,
+        4150.0
+      ],
+      "center_boost": {
+        "rpm": 0,
+        "duration": 0.15,
+        "wait_seconds": 1.0,
+        "cooldown_seconds": 1.0,
+        "window_seconds": 0.5,
+        "minimum_error_adc": 10,
+        "maximum_still_speed_adc": 20
+      },
+      "center_targets": [
+        "middle",
+        "top"
+      ],
+      "center_tolerance_adc": 25.0,
+      "center_window_seconds": 0.2,
+      "history_dip_guard": true,
+      "brake_sensor_dip": false,
+      "next_gains": [
+        3.0,
+        1.0,
+        0.8,
+        3950.0
+      ],
+      "center_hold_fraction": 0.8,
+      "middle_integral_limit_rpm": 500.0,
+      "integral_limit_rpm": 500.0,
+      "integral_rise_reset_mm": 0,
+      "rising_d_only": false,
+      "top_gains": [
+        0.6,
+        0.1,
+        2.0,
+        4250.0
+      ],
+      "fan_feedback_gain": 0
+    },
+    "phases": {
+      "bottom": {
+        "hold_completed": true,
+        "last5_adc_mean": 1958.9,
+        "last5_adc_min": 1885,
+        "last5_adc_max": 2045,
+        "last5_rpm_mean": 3906,
+        "phase_adc_max": 2353
+      },
+      "middle": {
+        "hold_completed": true,
+        "last5_adc_mean": 2369.9,
+        "last5_adc_min": 2361,
+        "last5_adc_max": 2385,
+        "last5_rpm_mean": 4469,
+        "phase_adc_max": 2393
+      },
+      "top": {
+        "hold_completed": false,
+        "last5_adc_mean": 2378.6,
+        "last5_adc_min": 2359,
+        "last5_adc_max": 2407,
+        "last5_rpm_mean": 4593,
+        "phase_adc_max": 2407
+      }
+    },
+    "rest_adc_mean": 1292.9
+  },
+  {
+    "run": "build/fan_logs/motion_pid_20261130_154400",
+    "outcome": "ambiguous sensor crossing did not recover",
+    "settings": {
+      "kp": 2.0,
+      "ki": 0.8,
+      "kd": 0.5,
+      "hover_rpm": 3950.0,
+      "control_interval_s": 0.02,
+      "targets": [
+        "bottom",
+        "middle",
+        "top"
+      ],
+      "derivative_filter_s": 0.03,
+      "hold_seconds": 10.0,
+      "target_distances_mm": {
+        "bottom": 565,
+        "middle": 399.93457943925233,
+        "top": 239
+      },
+      "host_median_samples": 1,
+      "setpoint_rate_mm_s": 0,
+      "rpm_rise_rate_per_s": 0,
+      "reset_integral_on_target_change": true,
+      "repair_approach": true,
+      "catch_middle_adc": 0,
+      "middle_setpoint_rate_mm_s": 0,
+      "catch_bottom_adc": 1500,
+      "target_adc": {
+        "bottom": 1950,
+        "middle": 2390,
+        "top": 2915
+      },
+      "top_hold_gains": [
+        0.8,
+        0.4,
+        0.35,
+        4150.0
+      ],
+      "center_boost": {
+        "rpm": 0,
+        "duration": 0.15,
+        "wait_seconds": 1.0,
+        "cooldown_seconds": 1.0,
+        "window_seconds": 0.5,
+        "minimum_error_adc": 10,
+        "maximum_still_speed_adc": 20
+      },
+      "center_targets": [
+        "middle",
+        "top"
+      ],
+      "center_tolerance_adc": 25.0,
+      "center_window_seconds": 0.2,
+      "history_dip_guard": true,
+      "brake_sensor_dip": false,
+      "next_gains": [
+        1.5,
+        0.4,
+        1.0,
+        3950.0
+      ],
+      "center_hold_fraction": 0.8,
+      "middle_integral_limit_rpm": 500.0,
+      "integral_limit_rpm": 500.0,
+      "integral_rise_reset_mm": 0,
+      "rising_d_only": false,
+      "top_gains": [
+        0.6,
+        0.1,
+        2.0,
+        4250.0
+      ],
+      "fan_feedback_gain": 0
+    },
+    "phases": {
+      "bottom": {
+        "hold_completed": true,
+        "last5_adc_mean": 1967.6,
+        "last5_adc_min": 1825,
+        "last5_adc_max": 2046,
+        "last5_rpm_mean": 3916,
+        "phase_adc_max": 2305
+      },
+      "middle": {
+        "hold_completed": true,
+        "last5_adc_mean": 2403.5,
+        "last5_adc_min": 2383,
+        "last5_adc_max": 2427,
+        "last5_rpm_mean": 3946,
+        "phase_adc_max": 2437
+      },
+      "top": {
+        "hold_completed": false,
+        "last5_adc_mean": 2383.4,
+        "last5_adc_min": 2366,
+        "last5_adc_max": 2407,
+        "last5_rpm_mean": 4294,
+        "phase_adc_max": 2407
+      }
+    },
+    "rest_adc_mean": 1300.6
+  },
+  {
+    "run": "build/fan_logs/motion_pid_20261130_155219",
+    "outcome": "interrupted; stop sent",
+    "settings": {
+      "kp": 2.0,
+      "ki": 0.8,
+      "kd": 0.5,
+      "hover_rpm": 3950.0,
+      "control_interval_s": 0.02,
+      "targets": [
+        "bottom",
+        "middle",
+        "top"
+      ],
+      "derivative_filter_s": 0.03,
+      "hold_seconds": 10.0,
+      "target_distances_mm": {
+        "bottom": 565,
+        "middle": 399.93457943925233,
+        "top": 239
+      },
+      "host_median_samples": 1,
+      "setpoint_rate_mm_s": 0,
+      "rpm_rise_rate_per_s": 0,
+      "reset_integral_on_target_change": true,
+      "repair_approach": true,
+      "catch_middle_adc": 0,
+      "middle_setpoint_rate_mm_s": 0,
+      "catch_bottom_adc": 1500,
+      "target_adc": {
+        "bottom": 1950,
+        "middle": 2390,
+        "top": 2915
+      },
+      "top_hold_gains": [
+        0.8,
+        0.4,
+        0.35,
+        4150.0
+      ],
+      "center_boost": {
+        "rpm": 0,
+        "duration": 0.15,
+        "wait_seconds": 1.0,
+        "cooldown_seconds": 1.0,
+        "window_seconds": 0.5,
+        "minimum_error_adc": 10,
+        "maximum_still_speed_adc": 20
+      },
+      "center_targets": [
+        "middle",
+        "top"
+      ],
+      "center_tolerance_adc": 25.0,
+      "center_window_seconds": 0.2,
+      "history_dip_guard": true,
+      "brake_sensor_dip": false,
+      "next_gains": [
+        1.5,
+        0.4,
+        0.5,
+        4050.0
+      ],
+      "center_hold_fraction": 0.8,
+      "middle_integral_limit_rpm": 500.0,
+      "integral_limit_rpm": 500.0,
+      "integral_rise_reset_mm": 0,
+      "rising_d_only": false,
+      "top_gains": [
+        2.0,
+        0.2,
+        2.0,
+        4250.0
+      ],
+      "fan_feedback_gain": 0
+    },
+    "phases": {
+      "bottom": {
+        "hold_completed": true,
+        "last5_adc_mean": 2052.3,
+        "last5_adc_min": 2025,
+        "last5_adc_max": 2088,
+        "last5_rpm_mean": 3368,
+        "phase_adc_max": 2372
+      },
+      "middle": {
+        "hold_completed": false,
+        "last5_adc_mean": 2303.2,
+        "last5_adc_min": 2281,
+        "last5_adc_max": 2327,
+        "last5_rpm_mean": 4600,
+        "phase_adc_max": 2355
+      }
+    },
+    "rest_adc_mean": 1300.3
+  }
+]

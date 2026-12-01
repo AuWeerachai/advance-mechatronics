@@ -10,7 +10,7 @@ void initGpioD8D9AsAF7(void);
 // Analog inputs: ball, hand and lever.
 void initGpioA3AsAnalog(void);
 void initGpioC0AsAnalog(void);
-void initGpioF7AsAnalog(void);
+void initGpioC3AsAnalog(void);
 
 // Clock START (PC8 / D43) and END (PC9 / D44) sensor inputs.
 void initGpioC8AsInput(void);
@@ -32,5 +32,8 @@ void initGpioC12D2AsMotorOutputs(void);
 void initGpioF6AsMotorPWM(void);
 void writeGpioMotor1A(uint32_t value);
 void writeGpioMotor2A(uint32_t value);
+
+void initStartButtonPin(void);
+uint32_t startButtonPinPressed(void);
 
 #endif

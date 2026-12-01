@@ -82,10 +82,18 @@ int main(void)
                 writeSerialText(" | Filtered ADC: ");
                 writeSerialNumber(readFilteredBallSensor());
                 writeSerialText(" | Center: ");
-                writeSerialNumber(distance / 10);
-                writeSerialText(".");
-                writeSerialNumber(distance % 10);
-                writeSerialText(" cm | Top: ");
+                if(distance == 0)
+                {
+                    writeSerialText("out of range");
+                }
+                else
+                {
+                    writeSerialNumber(distance / 10);
+                    writeSerialText(".");
+                    writeSerialNumber(distance % 10);
+                    writeSerialText(" cm");
+                }
+                writeSerialText(" | Top: ");
                 writeSerialNumber(topOn);
                 writeSerialText(" | Middle: ");
                 writeSerialNumber(middleOn);

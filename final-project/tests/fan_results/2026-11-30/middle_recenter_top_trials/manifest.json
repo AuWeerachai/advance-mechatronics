@@ -1,0 +1,15 @@
+{
+  "middle_target_adc": 2380,
+  "top_target_adc": 2915,
+  "gains": {
+    "P": 5,
+    "I": 0.5,
+    "D": 1.2
+  },
+  "tested_reference_rates_mm_s": [
+    20,
+    10
+  ],
+  "result": "Middle held 10 seconds in both trials. Top transition overshot in both and firmware stop 3 stopped the run. Fan zero RPM, target and duty verified after each trial.",
+  "status": "Top hold not achieved. Experimental host settings only; production firmware unchanged."
+}

@@ -1,0 +1,11 @@
+{
+  "top": {
+    "command_rpm": 4310,
+    "source": "build/fan_logs/bottom_top_20261130_012752.csv",
+    "window_s": [
+      30.11,
+      35.1
+    ],
+    "note": "Estimate from a prior accepted top hold; not a universal hover speed."
+  }
+}
