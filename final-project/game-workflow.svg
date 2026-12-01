@@ -1,110 +1,91 @@
-<?xml version='1.0' encoding='utf-8'?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1072" width="1440" height="1072" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="810" viewBox="0 0 1440 810" role="img" aria-labelledby="title desc">
   <title id="title">Air Levitation Tower game workflow</title>
-  <desc id="desc">The main loop detects events, dispatches one from the queue to a service, and updates serial and sound. The game homes, waits for START, spools the fan, and then plays three rounds. The round and pump machines post outcomes back to the queue.</desc>
+  <desc id="desc">The top row shows the event path from Events to Framework to Services to State machine. A separate diagram below shows the game from the player's perspective. Pressing START leads from Welcome to Prepare, which groups clock-arm homing and fan spool-up. The game enters Playing after the countdown and fan spool-up are complete. The target cycle and pump stroke run during Playing. When the third round reports a pass or fail, the game returns to Welcome.</desc>
   <defs>
-    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto" markerUnits="userSpaceOnUse">
-      <path d="M 0 0 L 8 4 L 0 8 z" fill="#45606c" />
-    </marker>
-    <marker id="return" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto" markerUnits="userSpaceOnUse">
-      <path d="M 0 0 L 8 4 L 0 8 z" fill="#147769" />
+    <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" refX="11" refY="6.5" orient="auto">
+      <path d="M1 1 L11 6.5 L1 12" fill="none" stroke="#364d57" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
     </marker>
   </defs>
   <style>
-text { font-family: 'DejaVu Sans', sans-serif; fill: #172b33; }
-.title { font-size: 43px; font-weight: bold; }
-.section { font-size: 25px; font-weight: bold; }
-.desc { font-size: 17px; fill: #405561; }
-.body { font-size: 16px; }
-.file { font-family: 'DejaVu Sans Mono', monospace; font-size: 18px; font-weight: bold; }
-.fn { font-family: 'DejaVu Sans Mono', monospace; font-size: 15px; fill: #365361; }
-.state { font-family: 'DejaVu Sans Mono', monospace; font-size: 19px; font-weight: bold; }
-.label { font-size: 15px; fill: #38535d; }
-.feedback { font-size: 15px; fill: #10685e; }
-.lane { font-size: 19px; font-weight: bold; }
-</style>
-  <rect x="0" y="0" width="1440" height="1072" rx="0" fill="#fcfdfc" stroke="none" stroke-width="1.5" />
-  <text x="44" y="61" class="title" text-anchor="start">Air Levitation Tower</text>
-  <text x="46" y="96" class="desc" text-anchor="start">Game workflow  /  STM32F446ZE</text>
-  <line x1="44" y1="116" x2="1396" y2="116" stroke="#c5d2d6" stroke-width="1" />
-  <text x="44" y="155" class="section" text-anchor="start">How the main loop handles an event</text>
-  <rect x="44" y="175" width="300" height="116" rx="9" fill="#edf5fa" stroke="#a0bacb" stroke-width="1.5" />
-  <text x="60" y="204" class="file" text-anchor="start">game_events.c</text>
-  <text x="60" y="229" class="fn" text-anchor="start">checkEvents()</text>
-  <text x="60" y="256" class="body" text-anchor="start">Read sensors, button and serial.</text>
-  <text x="60" y="277" class="body" text-anchor="start">Check timer deadlines.</text>
-  <rect x="394" y="175" width="300" height="116" rx="9" fill="#edf5fa" stroke="#a0bacb" stroke-width="1.5" />
-  <text x="410" y="204" class="file" text-anchor="start">game_framework.c</text>
-  <text x="410" y="229" class="fn" text-anchor="start">queEvent()  /  sendEvent()</text>
-  <text x="410" y="256" class="body" text-anchor="start">Timestamp and queue up to 32.</text>
-  <text x="410" y="277" class="body" text-anchor="start">Dispatch the oldest event.</text>
-  <rect x="744" y="175" width="300" height="116" rx="9" fill="#e9f5f1" stroke="#91bcaf" stroke-width="1.5" />
-  <text x="760" y="204" class="file" text-anchor="start">game_services.c</text>
-  <text x="760" y="229" class="fn" text-anchor="start">executeService()</text>
-  <text x="760" y="256" class="body" text-anchor="start">Update outputs or route the event</text>
-  <text x="760" y="277" class="body" text-anchor="start">to the appropriate state machine.</text>
-  <rect x="1094" y="175" width="300" height="116" rx="9" fill="#f0f2fa" stroke="#a9b4d0" stroke-width="1.5" />
-  <text x="1110" y="204" class="file" text-anchor="start">game_stateMachine.c</text>
-  <text x="1110" y="229" class="fn" text-anchor="start">Game, round and pump</text>
-  <text x="1110" y="256" class="body" text-anchor="start">Use the current state to decide</text>
-  <text x="1110" y="277" class="body" text-anchor="start">what happens next.</text>
-  <path d="M344 234 h48" fill="none" stroke="#45606c" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)" />
-  <path d="M694 234 h48" fill="none" stroke="#45606c" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)" />
-  <path d="M1044 234 h48" fill="none" stroke="#45606c" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)" />
-  <path d="M1244 292 V317 H544 V293" fill="none" stroke="#147769" stroke-width="2" stroke-linejoin="round" marker-end="url(#return)" stroke-dasharray="6 4" />
-  <text x="890" y="342" class="feedback" text-anchor="middle">Follow-up events such as PUMP_COMPLETE and ROUND_PASSED go back into the queue.</text>
-  <text x="44" y="378" class="lane" text-anchor="start">One pass through main.c</text>
-  <text x="353" y="378" class="fn" text-anchor="start">checkEvents()   →   sendEvent()   →   serviceSerialOutput()   →   updateSounds()   →   repeat</text>
-  <line x1="44" y1="402" x2="1396" y2="402" stroke="#c5d2d6" stroke-width="1" />
-  <text x="44" y="441" class="section" text-anchor="start">Game states</text>
-  <text x="44" y="472" class="fn" text-anchor="start">runGameStateMachine()</text>
-  <text x="736" y="441" class="section" text-anchor="start">While the game is PLAYING</text>
-  <text x="736" y="472" class="desc" text-anchor="start">Round and pump events share the same queue.</text>
-  <line x1="704" y1="426" x2="704" y2="1018" stroke="#c5d2d6" stroke-width="1" />
-  <rect x="44" y="496" width="621" height="71" rx="7" fill="#f0f5fa" stroke="#a2b8cb" stroke-width="1.5" />
-  <text x="60" y="522" class="state" text-anchor="start">WELCOME</text>
-  <text x="60" y="546" class="body" text-anchor="start">At power-up, enter HOMING first if the arm is away from START.</text>
-  <path d="M72 568 V597" fill="none" stroke="#45606c" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)" />
-  <text x="88" y="589" class="label" text-anchor="start">Button pressed with START blocked and END clear</text>
-  <rect x="44" y="600" width="621" height="92" rx="7" fill="#f0f5fa" stroke="#a2b8cb" stroke-width="1.5" />
-  <text x="60" y="626" class="state" text-anchor="start">SPOOLING</text>
-  <text x="60" y="650" class="body" text-anchor="start">Request 4,000 RPM and play the 3–2–1–go countdown.</text>
-  <text x="60" y="671" class="body" text-anchor="start">Require 3 consecutive tach readings from 3,900 to 7,000 RPM.</text>
-  <path d="M72 693 V722" fill="none" stroke="#45606c" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)" />
-  <text x="88" y="715" class="label" text-anchor="start">FAN_SPOOLED after speed qualifies and 3.5 s has elapsed</text>
-  <rect x="44" y="725" width="621" height="92" rx="7" fill="#f0f5fa" stroke="#a2b8cb" stroke-width="1.5" />
-  <text x="60" y="751" class="state" text-anchor="start">PLAYING</text>
-  <text x="60" y="775" class="body" text-anchor="start">Start the 45 s clock, arm motion and a full air tank together.</text>
-  <text x="60" y="796" class="body" text-anchor="start">Pick one of 6 LED orders. Play each of the 3 targets once.</text>
-  <path d="M72 818 V847" fill="none" stroke="#45606c" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)" />
-  <text x="88" y="840" class="label" text-anchor="start">After round 3, record WON for 2 or 3 captures, otherwise LOST.</text>
-  <rect x="44" y="850" width="621" height="92" rx="7" fill="#f0f5fa" stroke="#a2b8cb" stroke-width="1.5" />
-  <text x="60" y="876" class="state" text-anchor="start">HOMING → WELCOME</text>
-  <text x="60" y="900" class="body" text-anchor="start">If away from home with no motor fault, reverse the arm.</text>
-  <text x="60" y="921" class="body" text-anchor="start">At HOME, wait for the next button press.</text>
-  <text x="44" y="975" class="label" text-anchor="start">A spool timeout at 15 s ends the attempt before timed play.</text>
-  <text x="44" y="999" class="label" text-anchor="start">During play, the END sensor stops the arm. Round timing continues.</text>
-  <rect x="736" y="496" width="658" height="263" rx="8" fill="#f6f8fb" stroke="#b8c7cf" stroke-width="1.5" />
-  <text x="752" y="525" class="lane" text-anchor="start">Round</text>
-  <text x="833" y="525" class="fn" text-anchor="start">runCycleStateMachine()</text>
-  <text x="752" y="563" class="state" text-anchor="start">REPOSITIONING</text>
-  <text x="752" y="589" class="body" text-anchor="start">Light the target LED and give the player 12 s to move the ball.</text>
-  <path d="M765 603 V627" fill="none" stroke="#45606c" stroke-width="2" stroke-linejoin="round" marker-end="url(#arrow)" />
-  <text x="781" y="622" class="fn" text-anchor="start">REPOSITION_TIMEOUT</text>
-  <text x="752" y="654" class="state" text-anchor="start">HOLDING</text>
-  <text x="752" y="681" class="body" text-anchor="start">Over 3 s, add the time spent within ±2 cm of the selected LED.</text>
-  <text x="752" y="704" class="body" text-anchor="start">At HOLDING_TIMEOUT, at least 1.5 s earns ROUND_PASSED.</text>
-  <text x="752" y="733" class="feedback" text-anchor="start">Otherwise post ROUND_FAILED. The game advances or scores.</text>
-  <rect x="736" y="779" width="658" height="112" rx="8" fill="#eef6f2" stroke="#a3c2b5" stroke-width="1.5" />
-  <text x="752" y="808" class="lane" text-anchor="start">Pump</text>
-  <text x="832" y="808" class="fn" text-anchor="start">runPumpStateMachine()</text>
-  <text x="752" y="838" class="body" text-anchor="start">Lever low → high → low posts PUMP_COMPLETE.</text>
-  <text x="752" y="865" class="body" text-anchor="start">The game calls addAir() to restore 10 percentage points, up to 100%.</text>
-  <rect x="736" y="911" width="658" height="107" rx="8" fill="#f6f8f7" stroke="#bccdc8" stroke-width="1.5" />
-  <text x="752" y="939" class="lane" text-anchor="start">Fan and air</text>
-  <text x="890" y="939" class="fn" text-anchor="start">game_services.c</text>
-  <text x="752" y="966" class="body" text-anchor="start">The hand selects an LED height. Ball readings set the fan RPM request.</text>
-  <text x="752" y="992" class="body" text-anchor="start">PWM spends air. With air left, no hand gives 4,000 RPM. Empty stops the fan.</text>
-  <line x1="44" y1="1033" x2="1396" y2="1033" stroke="#c5d2d6" stroke-width="1" />
-  <text x="44" y="1059" class="label" text-anchor="start">game_config.h sets round timing and scoring rules.  config_sensor.h sets the distance tolerance.  config_output.h sets fan startup limits.</text>
+    text {font-family:'Liberation Sans',Arial,sans-serif;fill:#162e38}
+    .project {font-size:17px;font-weight:700;letter-spacing:2px;fill:#4a6570}
+    .title {font-size:48px;font-weight:700}
+    .module {font-size:32px;font-weight:700}
+    .sub {font-size:22px}
+    .transition {font-size:20px;fill:#364d57}
+    .state {font-size:24px;font-weight:700;letter-spacing:.6px;fill:#124c3e}
+    .child {font-size:27px;font-weight:700;fill:#124c3e}
+    .code {font-family:'Liberation Mono','Courier New',monospace;font-size:18px;fill:#385963}
+    .wire {fill:none;stroke:#364d57;stroke-width:2.6;stroke-linejoin:round;marker-end:url(#arrow)}
+    .statebox {fill:#fff;stroke:#49806c;stroke-width:2}
+  </style>
+  <rect width="1440" height="810" fill="#fff"/>
+  <text class="project" x="64" y="48">AIR LEVITATION TOWER</text>
+  <text class="title" x="62" y="104">Game workflow</text>
+
+  <g id="event-dispatch">
+    <g id="events" text-anchor="middle">
+      <rect x="64" y="141" width="277" height="96" rx="8" fill="#fff0ce" stroke="#a66a05" stroke-width="2"/>
+      <text class="module" x="202" y="184" style="fill:#79500c">Events</text>
+      <text class="sub" x="202" y="216">Button, sensors, timers</text>
+    </g>
+    <path class="wire" d="M341 189 H402"/>
+    <g id="framework" text-anchor="middle">
+      <rect x="409" y="141" width="277" height="96" rx="8" fill="#e5f0ff" stroke="#326da4" stroke-width="2"/>
+      <text class="module" x="547" y="184" style="fill:#21567e">Framework</text>
+      <text class="sub" x="547" y="216">Queue events in order</text>
+    </g>
+    <path class="wire" d="M686 189 H747"/>
+    <g id="services" text-anchor="middle">
+      <rect x="754" y="141" width="277" height="96" rx="8" fill="#f1e9ff" stroke="#815aa7" stroke-width="2"/>
+      <text class="module" x="892" y="184" style="fill:#68418a">Services</text>
+      <text class="sub" x="892" y="216">Dispatch the event</text>
+    </g>
+    <path class="wire" d="M1031 189 H1092"/>
+    <g id="state-machine-handler" text-anchor="middle">
+      <rect x="1099" y="141" width="277" height="96" rx="8" fill="#e1f0e7" stroke="#35765c" stroke-width="2"/>
+      <text class="module" x="1237" y="184" style="fill:#124c3e">State machine</text>
+      <text class="sub" x="1237" y="216">Run the state handler</text>
+    </g>
+  </g>
+
+  <g id="game-state-machine">
+    <rect x="64" y="285" width="1312" height="464" rx="12" fill="#f2f8f4" stroke="#448269" stroke-width="2.5"/>
+    <text class="module" x="96" y="343" style="fill:#124c3e">Game state machine</text>
+    <text class="code" x="1343" y="341" text-anchor="end">game_stateMachine.c</text>
+
+    <g id="welcome">
+      <rect class="statebox" x="97" y="437" width="160" height="86" rx="7"/>
+      <text class="state" x="177" y="488" text-anchor="middle">WELCOME</text>
+    </g>
+    <path class="wire" d="M257 480 H384"/>
+    <text class="transition" x="321" y="466" text-anchor="middle">Press START</text>
+    <g id="prepare">
+      <rect class="statebox" x="391" y="437" width="204" height="86" rx="7"/>
+      <text class="state" x="493" y="475" text-anchor="middle">PREPARE</text>
+      <text class="transition" x="493" y="506" text-anchor="middle" style="font-size:18px">Homing + fan spool-up</text>
+    </g>
+    <path class="wire" d="M595 480 H768"/>
+    <text class="transition" text-anchor="middle"><tspan x="685" y="441">Countdown done</tspan><tspan x="685" y="465">+ fan up to speed</tspan></text>
+
+    <g id="playing">
+      <rect x="775" y="392" width="568" height="325" rx="9" fill="#e1f0e7" stroke="#35765c" stroke-width="2.2"/>
+      <text class="state" x="803" y="435">PLAYING</text>
+      <text class="transition" x="1318" y="435" text-anchor="end">45 seconds</text>
+      <g id="target-cycle-state-machine">
+        <rect class="statebox" x="801" y="458" width="516" height="105" rx="6"/>
+        <text class="child" x="822" y="498">Target cycle state machine</text>
+        <text class="sub" x="822" y="536">Reposition (12 s) → Hold (3 s) → Score</text>
+      </g>
+      <g id="pump-state-machine">
+        <rect class="statebox" x="801" y="583" width="516" height="105" rx="6"/>
+        <text class="child" x="822" y="623">Pump state machine</text>
+        <text class="sub" x="822" y="661">Lever low → high → low → Pump complete</text>
+      </g>
+    </g>
+
+    <path class="wire" d="M775 646 H189 Q177 646 177 634 V530"/>
+    <text class="transition" x="475" y="606" text-anchor="middle">Round 3 ends</text>
+    <text class="code" x="475" y="633" text-anchor="middle">ROUND_PASSED or ROUND_FAILED</text>
+  </g>
 </svg>

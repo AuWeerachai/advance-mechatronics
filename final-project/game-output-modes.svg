@@ -1,0 +1,113 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title description" lang="en">
+  <title id="title">Air Levitation Tower · Fan, clock arm and sound</title>
+  <desc id="description">Supporting output modes from the firmware. The physical diagram shows a top-mounted distance sensor and three target LEDs. The fan tracks hand-commanded ball height, the clock arm sweeps and homes, and the speaker changes from target beeps to ball-height pitch.</desc>
+  <rect x="0" y="0" width="1600" height="900" fill="#faf9f5" />
+  <rect x="0" y="0" width="395" height="900" fill="#142c38" />
+  <g id="tower-section">
+    <text x="40" y="60" fill="#9ee8d3" font-family="Liberation Sans, Arial, sans-serif" font-size="18" font-weight="700" text-anchor="start" letter-spacing="2">AIR LEVITATION TOWER</text>
+    <text x="38" y="126" fill="#ffffff" font-family="Liberation Sans, Arial, sans-serif" font-size="53" font-weight="700" text-anchor="start">Player</text>
+    <text x="38" y="182" fill="#ffffff" font-family="Liberation Sans, Arial, sans-serif" font-size="53" font-weight="700" text-anchor="start">feedback</text>
+    <text x="41" y="247" fill="#ffffff" font-family="Liberation Sans, Arial, sans-serif" font-size="24" font-weight="700" text-anchor="start">Ball sensor</text>
+    <path d="M162 240 H191 L212 262" fill="none" stroke="#99b9be" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="202" y="260" width="52" height="15" rx="2" fill="#9ee8d3" />
+    <path d="M207 279 L249 279" fill="none" stroke="#142c38" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M169 288 V646 M287 288 V646" fill="none" stroke="#99b9be" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M170 320 L286 320" fill="none" stroke="#799da4" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 7" />
+    <path d="M170 450 L286 450" fill="none" stroke="#799da4" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 7" />
+    <path d="M170 580 L286 580" fill="none" stroke="#799da4" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 7" />
+    <circle cx="297" cy="320" r="7" fill="#142c38" stroke="#99b9be" stroke-width="2" />
+    <text x="119" y="328" fill="#daebe7" font-family="Liberation Sans, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="end">Top</text>
+    <path d="M130 320 L159 320" fill="none" stroke="#99b9be" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="297" cy="450" r="7" fill="#ffd193" stroke="#ffd193" stroke-width="2" />
+    <text x="119" y="458" fill="#ffd193" font-family="Liberation Sans, Arial, sans-serif" font-size="24" font-weight="700" text-anchor="end">Middle</text>
+    <path d="M130 450 L159 450" fill="none" stroke="#99b9be" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="297" cy="580" r="7" fill="#142c38" stroke="#99b9be" stroke-width="2" />
+    <text x="119" y="588" fill="#daebe7" font-family="Liberation Sans, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="end">Bottom</text>
+    <path d="M130 580 L159 580" fill="none" stroke="#99b9be" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="172" y="433" width="112" height="34" fill="#335254" />
+    <path d="M172 433 L284 433" fill="none" stroke="#71988b" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5" />
+    <path d="M172 467 L284 467" fill="none" stroke="#71988b" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 5" />
+    <circle cx="229" cy="450" r="17" fill="#ffffff" stroke="#142c38" stroke-width="1.8" />
+    <path d="M218 441 Q225 437 230 438" fill="none" stroke="#99b9be" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M204 627 Q198 611 204 591" fill="none" stroke="#9ee8d3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M196.55 599.84 L204.00 591.00 L207.98 601.86" fill="none" stroke="#9ee8d3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M228 627 Q222 611 228 591" fill="none" stroke="#9ee8d3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M220.55 599.84 L228.00 591.00 L231.98 601.86" fill="none" stroke="#9ee8d3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M252 627 Q246 611 252 591" fill="none" stroke="#9ee8d3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M244.55 599.84 L252.00 591.00 L255.98 601.86" fill="none" stroke="#9ee8d3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M155 651 L169 639 M287 639 L301 651 V666 H155 V651" fill="none" stroke="#99b9be" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="228" cy="653" r="4" fill="#9ee8d3" />
+    <path d="M222 651 Q209 642 195 649 Q207 656 222 655 M234 651 Q248 642 262 649 Q250 656 234 655" fill="#9ee8d3" stroke="#9ee8d3" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="40" y="660" fill="#ffffff" font-family="Liberation Sans, Arial, sans-serif" font-size="24" font-weight="700" text-anchor="start">Fan</text>
+    <path d="M91 653 L149 653" fill="none" stroke="#99b9be" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M40 719 L355 719" fill="none" stroke="#597780" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="48" cy="763" r="7" fill="#ffd193" />
+    <text x="71" y="771" fill="#ffffff" font-family="Liberation Sans, Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start">Selected target</text>
+    <circle cx="48" cy="812" r="8" fill="#ffffff" />
+    <text x="71" y="820" fill="#ffffff" font-family="Liberation Sans, Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start">Measured ball position</text>
+  </g>
+  <g id="fan-control">
+    <text x="449" y="60" fill="#425e65" font-family="Liberation Mono, Courier New, monospace" font-size="20" font-weight="400" text-anchor="start">game_services.c   /   motor_position.c   /   sounds.c</text>
+    <text x="445" y="131" fill="#142c38" font-family="Liberation Sans, Arial, sans-serif" font-size="64" font-weight="700" text-anchor="start">Fan, clock arm and sound</text>
+    <path d="M449 161 L1542 161" fill="none" stroke="#b9cbc7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="449" y="216" fill="#142c38" font-family="Liberation Sans, Arial, sans-serif" font-size="35" font-weight="700" text-anchor="start">Fan</text>
+    <text x="1542" y="213" fill="#425e65" font-family="Liberation Sans, Arial, sans-serif" font-size="22" font-weight="400" text-anchor="end">Idle · Spooling · Holding · Tracking · Fault</text>
+    <text x="449" y="259" fill="#142c38" font-family="Liberation Sans, Arial, sans-serif" font-size="25" font-weight="400" text-anchor="start">The hand sets the desired height. The ball sensor and tachometer close two control loops.</text>
+    <rect x="450" y="294" width="195" height="55" rx="4" fill="#d9ede7" />
+    <text x="547.5" y="330" fill="#142c38" font-family="Liberation Sans, Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle">Hand height</text>
+    <rect x="704" y="294" width="218" height="55" rx="4" fill="#d9ede7" />
+    <text x="813.0" y="330" fill="#142c38" font-family="Liberation Sans, Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle">Height control</text>
+    <rect x="1078" y="294" width="213" height="55" rx="4" fill="#d9ede7" />
+    <text x="1184.5" y="330" fill="#142c38" font-family="Liberation Sans, Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle">Speed control</text>
+    <rect x="1408" y="294" width="131" height="55" rx="4" fill="#005c55" />
+    <text x="1473.5" y="330" fill="#ffffff" font-family="Liberation Sans, Arial, sans-serif" font-size="25" font-weight="700" text-anchor="middle">Fan</text>
+    <path d="M645 321 H693" fill="none" stroke="#006c62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M683.00 315.20 L693.00 321.00 L683.00 326.80" fill="none" stroke="#006c62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M922 321 H1067" fill="none" stroke="#006c62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M1057.00 315.20 L1067.00 321.00 L1057.00 326.80" fill="none" stroke="#006c62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="994.5" y="309" fill="#425e65" font-family="Liberation Sans, Arial, sans-serif" font-size="18" font-weight="400" text-anchor="middle">RPM request</text>
+    <path d="M1291 321 H1397" fill="none" stroke="#006c62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M1387.00 315.20 L1397.00 321.00 L1387.00 326.80" fill="none" stroke="#006c62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="1344.0" y="309" fill="#425e65" font-family="Liberation Sans, Arial, sans-serif" font-size="18" font-weight="400" text-anchor="middle">PWM</text>
+    <path d="M812 378 V357" fill="none" stroke="#006c62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M806.20 367.00 L812.00 357.00 L817.80 367.00" fill="none" stroke="#006c62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="812" y="408" fill="#425e65" font-family="Liberation Sans, Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle">Measured ball height</text>
+    <path d="M1185 378 V357" fill="none" stroke="#006c62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M1179.20 367.00 L1185.00 357.00 L1190.80 367.00" fill="none" stroke="#006c62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="1185" y="408" fill="#425e65" font-family="Liberation Sans, Arial, sans-serif" font-size="22" font-weight="400" text-anchor="middle">Measured fan RPM</text>
+    <path d="M449 442 L1542 442" fill="none" stroke="#b9cbc7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+  <g id="clock-arm-motion">
+    <text x="449" y="490" fill="#142c38" font-family="Liberation Sans, Arial, sans-serif" font-size="35" font-weight="700" text-anchor="start">Clock arm</text>
+    <text x="1542" y="487" fill="#425e65" font-family="Liberation Sans, Arial, sans-serif" font-size="22" font-weight="400" text-anchor="end">Start and end sensors mark the limits</text>
+    <rect x="450" y="518" width="267" height="53" rx="3" fill="#005c55" />
+    <text x="583.5" y="552" fill="#ffffff" font-family="Liberation Sans, Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle">Sweep forward</text>
+    <rect x="721" y="518" width="300" height="53" rx="3" fill="#d9ede7" />
+    <text x="871.0" y="552" fill="#142c38" font-family="Liberation Sans, Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle">Stop at end</text>
+    <rect x="1025" y="518" width="277" height="53" rx="3" fill="#d9ede7" />
+    <text x="1163.5" y="552" fill="#142c38" font-family="Liberation Sans, Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle">Pause, then reverse</text>
+    <rect x="1306" y="518" width="234" height="53" rx="3" fill="#d9ede7" />
+    <text x="1423.0" y="552" fill="#142c38" font-family="Liberation Sans, Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle">Home to START</text>
+    <text x="449" y="613" fill="#142c38" font-family="Liberation Sans, Arial, sans-serif" font-size="25" font-weight="400" text-anchor="start">The encoder tracks the sweep. After the game, the arm returns to its start sensor.</text>
+    <path d="M449 653 L1542 653" fill="none" stroke="#b9cbc7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+  <g id="sound-sequencer">
+    <text x="449" y="709" fill="#142c38" font-family="Liberation Sans, Arial, sans-serif" font-size="35" font-weight="700" text-anchor="start">Speaker</text>
+    <text x="1542" y="704" fill="#425e65" font-family="Liberation Sans, Arial, sans-serif" font-size="22" font-weight="400" text-anchor="end">Off · Tune · Ball-height tone</text>
+    <text x="449" y="755" fill="#142c38" font-family="Liberation Sans, Arial, sans-serif" font-size="25" font-weight="700" text-anchor="start">Target cue</text>
+    <rect x="659" y="737" width="6" height="21" rx="2" fill="#006c62" />
+    <text x="684" y="755" fill="#425e65" font-family="Liberation Sans, Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start">Bottom</text>
+    <rect x="860" y="737" width="6" height="21" rx="2" fill="#006c62" />
+    <rect x="872" y="737" width="6" height="21" rx="2" fill="#006c62" />
+    <text x="897" y="755" fill="#425e65" font-family="Liberation Sans, Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start">Middle</text>
+    <rect x="1070" y="737" width="6" height="21" rx="2" fill="#006c62" />
+    <rect x="1082" y="737" width="6" height="21" rx="2" fill="#006c62" />
+    <rect x="1094" y="737" width="6" height="21" rx="2" fill="#006c62" />
+    <text x="1119" y="755" fill="#425e65" font-family="Liberation Sans, Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start">Top</text>
+    <path d="M1256 747 H1310" fill="none" stroke="#006c62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M1300.00 741.20 L1310.00 747.00 L1300.00 752.80" fill="none" stroke="#006c62" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="1326" y="755" fill="#142c38" font-family="Liberation Sans, Arial, sans-serif" font-size="25" font-weight="700" text-anchor="start">Height tone</text>
+    <text x="449" y="810" fill="#142c38" font-family="Liberation Sans, Arial, sans-serif" font-size="25" font-weight="400" text-anchor="start">After the beeps, pitch rises with the ball. A distinct tune announces a win or a loss.</text>
+  </g>
+</svg>
