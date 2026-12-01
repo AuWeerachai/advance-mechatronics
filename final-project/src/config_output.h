@@ -15,6 +15,12 @@
 #define FAN_MIN_RUNNING_RPM 600U
 #define FAN_MAX_RPM 6400U
 #define FAN_TACH_MAX_VALID_RPM 7000U // Readings above this are tach noise and are ignored.
+// Game start: spin the fan up to this speed before the game clock and air drain start.
+// It is also the speed the fan holds when no hand is detected during play.
+#define FAN_SPOOL_RPM 4000U
+#define FAN_SPOOL_READY_RPM 3900U        // Counts as "at speed" at or above this.
+#define FAN_SPOOL_READY_SAMPLES 3U       // Tach readings in a row at speed (50 ms apart).
+#define FAN_SPOOL_TIMEOUT_US 15000000U   // Give up and return to WELCOME after this.
 #define FAN_TACH_MAX_JUMP_RPM 1500U  // Bigger change between two 50 ms readings = noise.
 #define FAN_TACH_MAX_REJECTED 3U     // Accept the new speed after this many rejections in a row.
 // Initial PWM estimate from the measured fan curve, before feedback correction.

@@ -25,6 +25,8 @@ enum EventType
     ROUND_PASSED,
     ROUND_FAILED,
     FAN_RPM_READY,
+    FAN_SPOOLED,       // Fan reached the start speed: the game clock can start.
+    FAN_SPOOL_FAILED,  // Fan did not reach the start speed in time.
     STATUS_TIMEOUT,
     STOP_REQUESTED,
     HELP_REQUESTED,

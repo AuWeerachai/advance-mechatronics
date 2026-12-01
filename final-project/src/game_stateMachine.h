@@ -6,6 +6,7 @@
 enum GameState
 {
     WELCOME,
+    SPOOLING, // START pressed: fan spinning up to 4000 RPM before the game clock starts.
     PLAYING,
     HOMING
 };

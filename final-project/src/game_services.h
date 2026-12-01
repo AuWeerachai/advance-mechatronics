@@ -33,6 +33,7 @@ struct GameStatus
 void initServices(void);
 void showTarget(uint32_t number);
 void executeService(struct Event event);
+void startSpoolUp(void);
 void startGame(uint32_t now);
 void startHoming(void);
 void stopGame(enum GameResult result);

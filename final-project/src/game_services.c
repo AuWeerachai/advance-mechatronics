@@ -15,8 +15,12 @@
 
 static struct GameStatus game;
 static uint32_t startPressCount;
-static enum { FAN_IDLE, FAN_TRACKING, FAN_FAULT } fanState;
+// FAN_SPOOLING: game start, spinning up to FAN_SPOOL_RPM.
+// FAN_HOLDING:  holding FAN_SPOOL_RPM (no hand detected, or waiting for the game to start).
+// FAN_TRACKING: ball height control from the hand zone.
+static enum { FAN_IDLE, FAN_SPOOLING, FAN_HOLDING, FAN_TRACKING, FAN_FAULT } fanState;
 static uint32_t lastTach, lastValidBall, lastSafeBall;
+static uint32_t spoolStartTime, spoolReadyCount;
 static uint32_t lastAirTime;
 static uint64_t airRemaining;
 static uint32_t gameStartTime;
@@ -34,18 +38,57 @@ static void stopHeightControl(void)
     resetBallHeightControl();
 }
 
+static void holdSpoolSpeed(void)
+{
+    // Keep the fan spinning at the start speed instead of stopping it.
+    if(fanState != FAN_HOLDING)
+    {
+        resetBallHeightControl();
+        fanState = FAN_HOLDING;
+    }
+    game.fanDuty = setFanTargetRPM(FAN_SPOOL_RPM);
+}
+
 static void applyGameFan(void)
 {
     game.requestedBallMm = game.result == IN_PROGRESS ? handToBallDistanceMm(game.handDistance) : 0;
-    if(game.requestedBallMm == 0 || airRemaining == 0) stopHeightControl();
+    if(game.result != IN_PROGRESS || airRemaining == 0) stopHeightControl(); // Game over or out of air.
+    else if(game.requestedBallMm == 0) holdSpoolSpeed();                    // No hand: hold 4000 RPM.
     game.fanDuty = readFanDuty();
+}
+
+void startSpoolUp(void)
+{
+    resetBallHeightControl();
+    fanState = FAN_SPOOLING;
+    spoolStartTime = readTimer2();
+    spoolReadyCount = 0;
+    game.fanDuty = setFanTargetRPM(FAN_SPOOL_RPM);
+}
+
+// Called for each tach reading while spooling. Starts the game once the fan is at speed.
+static void checkSpoolUp(uint32_t rpm, uint32_t now)
+{
+    if(rpm >= FAN_SPOOL_READY_RPM && rpm <= FAN_TACH_MAX_VALID_RPM) spoolReadyCount++;
+    else spoolReadyCount = 0;
+
+    if(spoolReadyCount >= FAN_SPOOL_READY_SAMPLES)
+    {
+        fanState = FAN_HOLDING; // Keep 4000 RPM until height control takes over.
+        queEvent(FAN_SPOOLED, 0);
+    }
+    else if(now - spoolStartTime >= FAN_SPOOL_TIMEOUT_US)
+    {
+        stopHeightControl();
+        queEvent(FAN_SPOOL_FAILED, 0);
+    }
 }
 
 static void controlBallHeight(uint32_t mm, uint32_t now)
 {
     game.ballDistance = (mm + 5) / 10;
     if(!game.requestedBallMm || !airRemaining || fanState == FAN_FAULT) return;
-    if(fanState == FAN_IDLE)
+    if(fanState == FAN_IDLE || fanState == FAN_HOLDING)
     {
         if(mm < BALL_TOP_COMMAND_MM) return;
         // Start height control right away; the height PID picks the first fan speed.
@@ -142,7 +185,7 @@ void startGame(uint32_t now)
     startClockArm(now);
     game.elapsedSeconds = 0;
     game.result = IN_PROGRESS;
-    stopHeightControl();
+    resetBallHeightControl(); // Fan keeps spinning at 4000 RPM; height control starts from there.
     game.ballDistance = calculateBallDistanceMm(readBallSensor()) / 10;
     refreshSensors();
     applyGameFan();
@@ -310,7 +353,9 @@ void printGameStatus(void)
         uint32_t ballMm = calculateBallDistanceMm(readFilteredBallSensor());
         if(ballMm) printDistanceCm(ballMm);
         else writeSerialText("out of range");
-        if(readGameState() == HOMING)
+        if(readGameState() == SPOOLING)
+            writeSerialText(" | SPOOLING fan to 4000 RPM");
+        else if(readGameState() == HOMING)
             writeSerialText(" | HOMING");
         else if(readStartButton())
             writeSerialText(" | PF15=0 (pressed)");
@@ -421,8 +466,15 @@ void executeService(struct Event event)
 
         case FAN_RPM_READY:
             game.fanRPM = event.value;
-            if(fanState == FAN_TRACKING)
+            if(fanState == FAN_SPOOLING || fanState == FAN_HOLDING || fanState == FAN_TRACKING)
                 game.fanDuty = updateFanRPM(game.fanRPM);
+            if(fanState == FAN_SPOOLING)
+                checkSpoolUp(game.fanRPM, event.time);
+            break;
+
+        case FAN_SPOOLED:
+        case FAN_SPOOL_FAILED:
+            runGameStateMachine(event);
             break;
 
         case MOTOR_CONTROL_TICK:

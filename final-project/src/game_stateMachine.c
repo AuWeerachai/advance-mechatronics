@@ -84,13 +84,11 @@ void runGameStateMachine(struct Event event)
                 case START_BUTTON_PRESSED:
                     if(readClockStart() == MOTOR_SENSOR_BLOCKED && readClockEnd() != MOTOR_SENSOR_BLOCKED)
                     {
+                        // Spin the fan up first; the game starts when it reaches speed.
                         clearEvent();
                         resetPumpStateMachine();
-                        uint32_t now = readTimer2();
-                        startGame(now);
-                        resetCycle();
-                        startCycle(now);
-                        gameState = PLAYING;
+                        startSpoolUp();
+                        gameState = SPOOLING;
                     }
                     else if(readClockStart() != MOTOR_SENSOR_BLOCKED)
                     {
@@ -106,6 +104,20 @@ void runGameStateMachine(struct Event event)
                 default:
                     break; // Ignore play events while waiting for a button press.
             }
+            break;
+
+        case SPOOLING:
+            if(event.type == FAN_SPOOLED)
+            {
+                // Fan is at speed: start the round timers, air drain and clock arm now.
+                uint32_t now = readTimer2();
+                startGame(now);
+                resetCycle();
+                startCycle(now);
+                gameState = PLAYING;
+            }
+            else if(event.type == FAN_SPOOL_FAILED || event.type == STOP_REQUESTED) resetGame(STOPPED);
+            else if(event.type == QUEUE_OVERFLOW) resetGame(EVENT_QUEUE_ERROR);
             break;
 
         case HOMING:

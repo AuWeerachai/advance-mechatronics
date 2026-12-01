@@ -24,10 +24,13 @@ static const struct Step beeps[] = {
     {1500, 130}, {0, 100}, {1500, 130}, {0, 100}, {1500, 130}, {0, 100}
 };
 
-// Win: 3 high beeps, then 3 low beeps.
+// Win: rising "ta-da" C5 E5 G5 C6, last note held.
 static const struct Step winTune[] = {
-    {2000, 130}, {0, 100}, {2000, 130}, {0, 100}, {2000, 130}, {0, 250},
-    {800, 130}, {0, 100}, {800, 130}, {0, 100}, {800, 130}, {0, 1000}
+    {523, 150}, {0, 30},  // C5
+    {659, 150}, {0, 30},  // E5
+    {784, 150}, {0, 30},  // G5
+    {1047, 600},          // C6 (held)
+    {0, 1000}             // Pause before the welcome tune.
 };
 
 // Lose: a warble that alternates high and low while sliding down, then two low blips.

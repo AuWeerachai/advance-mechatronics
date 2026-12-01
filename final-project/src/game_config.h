@@ -14,7 +14,7 @@
 #define TARGET_HOLD_US 3000000U
 #endif
 #ifndef TARGET_REQUIRED_PERCENT
-#define TARGET_REQUIRED_PERCENT 80U
+#define TARGET_REQUIRED_PERCENT 50U // Ball must be in range for half of the hold time.
 #endif
 
 #ifndef CAPTURES_TO_WIN

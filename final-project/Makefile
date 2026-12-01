@@ -61,6 +61,15 @@ build/analog_scan.elf: $(filter-out build/src/main.o,$(OBJECTS)) build/tests/ana
 build/analog_scan.bin: build/analog_scan.elf
 	$(OBJCOPY) -O binary $< $@
 
+.PHONY: win-tune-test
+win-tune-test: build/win_tune_test.bin
+
+build/win_tune_test.elf: $(filter-out build/src/main.o,$(OBJECTS)) build/tests/win_tune_test.o linker.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out build/src/main.o,$(OBJECTS)) build/tests/win_tune_test.o -o $@
+
+build/win_tune_test.bin: build/win_tune_test.elf
+	$(OBJCOPY) -O binary $< $@
+
 .PHONY: hand-calibration-test
 hand-calibration-test: build/hand_calibration_test.bin
 
