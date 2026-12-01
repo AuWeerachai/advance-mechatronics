@@ -2,14 +2,6 @@
 #include "config_output.h"
 #include "config_sensor.h"
 
-struct HeightPID {
-    float kp, ki, kd;
-};
-
-static const struct HeightPID top = HEIGHT_PID_TOP;
-static const struct HeightPID middle = HEIGHT_PID_MIDDLE;
-static const struct HeightPID bottom = HEIGHT_PID_BOTTOM;
-
 static float referenceCm, integralRPM;
 static uint32_t integralTargetMm, previousTime;
 static uint32_t sampleCount, nextSample;
@@ -62,29 +54,6 @@ void resetBallHeightControl(void)
     skipBallHeightSample(0);
 }
 
-static struct HeightPID gainsForTarget(uint32_t targetMm)
-{
-    if(targetMm <= BALL_TOP_DISTANCE_MM) return top;
-    if(targetMm >= BALL_BOTTOM_DISTANCE_MM) return bottom;
-
-    struct HeightPID near = top, far = middle;
-    uint32_t nearMm = BALL_TOP_DISTANCE_MM, farMm = BALL_MIDDLE_DISTANCE_MM;
-    if(targetMm > BALL_MIDDLE_DISTANCE_MM)
-    {
-        near = middle;
-        far = bottom;
-        nearMm = BALL_MIDDLE_DISTANCE_MM;
-        farMm = BALL_BOTTOM_DISTANCE_MM;
-    }
-    float fraction = (float)(targetMm - nearMm) / (farMm - nearMm);
-    struct HeightPID gains = {
-        near.kp + fraction * (far.kp - near.kp),
-        near.ki + fraction * (far.ki - near.ki),
-        near.kd + fraction * (far.kd - near.kd)
-    };
-    return gains;
-}
-
 static float ballSpeed(uint32_t now, float distanceCm)
 {
     // Fit the slope of the recent distance readings in cm/s.
@@ -127,16 +96,15 @@ uint32_t requestHeightRPM(uint32_t targetMm, uint32_t measuredMm, uint32_t rpm,
         integralRPM = 0;
     }
 
-    struct HeightPID gains = gainsForTarget(targetMm);
     float distanceCm = measuredMm * 0.1f;
     // The sensor faces down. A ball below the command needs more fan speed.
     float error = distanceCm - referenceCm;
-    float baseRPM = HEIGHT_HOVER_RPM + gains.kp * error + gains.kd * ballSpeed(now, distanceCm);
+    float baseRPM = HEIGHT_HOVER_RPM + HEIGHT_KP * error + HEIGHT_KD * ballSpeed(now, distanceCm);
     float nextIntegral = integralRPM;
     if(rpm)
     {
         float errorForI = limit(error, -HEIGHT_INTEGRAL_ERROR_CM, HEIGHT_INTEGRAL_ERROR_CM);
-        nextIntegral = limit(integralRPM + gains.ki * errorForI * dt,
+        nextIntegral = limit(integralRPM + HEIGHT_KI * errorForI * dt,
                              -HEIGHT_TRIM_LIMIT_RPM, HEIGHT_TRIM_LIMIT_RPM);
     }
     float request = baseRPM + nextIntegral;

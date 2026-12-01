@@ -96,10 +96,9 @@ Measured hand ADC    Hand above PF4     Ball request below A0
 1194                 64 cm              17.5 cm
 Interpolate between adjacent rows using hand distance. Each 1 cm of hand rise
 commands 1.18 cm of ball rise between bottom and middle, and 1.07 cm between
-middle and top. The RPM controller uses both requested and measured ball position.
-The height PID starts from a 3950 RPM hover estimate. Its Kp/Ki/Kd at the
-bottom, middle and top LED commands are 32/9/9, 14/4/3 and 8/3/2.5.
-Between LEDs the game interpolates the gains using the commanded ball distance.
+middle and top. The height PID compares the hand command with measured ball position.
+It starts from 3950 RPM and uses Kp = 20, Ki = 1.5 and Kd = 11 over the full
+height range. The fan speed controller tracks the resulting RPM request.
 The command filter is 1.6 s. The derivative uses up to 7 timed ball readings.
 Moving the command more than 3 cm from its last trim reset clears the integral.
 

@@ -27,10 +27,10 @@
 #define FAN_RPM_DEADBAND 30
 #define FAN_CONTROL_MAX_INTERVAL_MS 1000U
 
-// Ball-height PID gains from the three-LED run: Kp, Ki, Kd (cm, seconds, RPM).
-#define HEIGHT_PID_BOTTOM {32.0f, 9.0f, 9.0f}
-#define HEIGHT_PID_MIDDLE {14.0f, 4.0f, 3.0f}
-#define HEIGHT_PID_TOP {8.0f, 3.0f, 2.5f}
+// Fixed ball-height gains from the 60 to 17.5 cm staircase experiment.
+#define HEIGHT_KP 20.0f // RPM per cm of position error.
+#define HEIGHT_KI 1.5f  // RPM per cm-second of accumulated error.
+#define HEIGHT_KD 11.0f // RPM per cm/s of measured ball speed.
 #define HEIGHT_HOVER_RPM 3950U
 #define HEIGHT_COMMAND_FILTER_S 1.6f
 #define HEIGHT_SPEED_SAMPLES 7U
