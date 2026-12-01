@@ -119,19 +119,17 @@ uint32_t updateFanRPM(uint32_t measuredRPM)
     {
         return fanDuty;
     }
-    if(measuredRPM == 0)
+    if(measuredRPM == 0 || measuredRPM > FAN_TACH_MAX_VALID_RPM)
     {
-        // The fan needs time to start. Do not build up I while waiting for pulses.
-        integralError = 0;
-        fanStarting = 1;
-        previousMeasuredRPM = 0;
-        fanDuty = estimateFanDuty(targetRPM);
-        writeFanDuty(fanDuty);
+        // No reading yet (fan starting) or an impossible reading (tach noise):
+        // keep the current PWM. Do not jump the fan or build up I on bad data.
+        previousMeasuredRPM = 0; // The next good reading has nothing to compare with.
         return fanDuty;
     }
-    if(measuredRPM > 2 * FAN_MAX_RPM)
+    if(previousMeasuredRPM == 0)
     {
-        measuredRPM = 2 * FAN_MAX_RPM;
+        previousMeasuredRPM = measuredRPM; // First good reading: no D kick from a stale value.
+        fanStarting = 1;                   // and no I until the speed settles.
     }
     // D opposes measured acceleration. A target change alone produces no D kick.
     speedChange = (int32_t)measuredRPM - (int32_t)previousMeasuredRPM;

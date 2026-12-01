@@ -55,10 +55,15 @@ int main(void)
     assert(handToBallDistanceMm(calculateSharpDistanceCm(2585)) == 565);
     assert(handToBallDistanceMm(calculateSharpDistanceCm(1830)) == 400);
     assert(handToBallDistanceMm(calculateSharpDistanceCm(1320)) == 239);
-    assert(handToBallDistanceMm(33) == 482 && handToBallDistanceMm(50) == 293);
-    assert(handToBallDistanceMm(20) == 685 && handToBallDistanceMm(64) == 175);
+    assert(handToBallDistanceMm(20) == 565);
+    assert(handToBallDistanceMm(35) == 565 && handToBallDistanceMm(36) == 400);
+    assert(handToBallDistanceMm(47) == 400 && handToBallDistanceMm(48) == 239);
+    assert(handToBallDistanceMm(64) == 239);
+    assert(handToBallDistanceMm(46) == 239 && handToBallDistanceMm(45) == 400);
+    assert(handToBallDistanceMm(34) == 400 && handToBallDistanceMm(33) == 565);
     assert(handToBallDistanceMm(19) == 0 && handToBallDistanceMm(65) == 0);
-    puts("PASS: hand ADC calibration, all three ball commands, interpolation and limits.");
+    assert(handToBallDistanceMm(35) == 400); // Choose a fresh zone after hand removal.
+    puts("PASS: hand ADC calibration, three ball commands, zone switching and limits.");
     assert(calculateBallDistanceMm(3295)==175);
     assert(calculateBallDistanceMm(2900)==239);
     assert(calculateBallDistanceMm(2130)==400);
