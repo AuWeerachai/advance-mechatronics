@@ -27,6 +27,8 @@ C_SOURCES = src/main.c \
 			src/motor.c \
 			src/led.c \
 			src/fan_control.c \
+			src/speaker.c \
+			src/sounds.c \
 			hardware/stm32f446xx_system_mort.c \
 			hardware-edited/stm32f446xx_gpio_mort.c \
 			hardware/stm32f446xx_rcc_mort.c \
@@ -57,6 +59,15 @@ build/game_dev.elf: $(C_SOURCES) $(S_SOURCES) $(HEADERS) linker.ld Makefile
 	$(CC) $(CFLAGS) -DGAME_CONTROLLER_DEV=1 $(LDFLAGS) $(C_SOURCES) $(S_SOURCES) -o $@
 
 build/game_dev.bin: build/game_dev.elf
+	$(OBJCOPY) -O binary $< $@
+
+.PHONY: speaker-test
+speaker-test: build/speaker_test.bin
+
+build/speaker_test.elf: $(filter-out build/src/main.o,$(OBJECTS)) build/tests/speaker_test.o linker.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) $(filter-out build/src/main.o,$(OBJECTS)) build/tests/speaker_test.o -o $@
+
+build/speaker_test.bin: build/speaker_test.elf
 	$(OBJCOPY) -O binary $< $@
 
 .PHONY: motion-bench

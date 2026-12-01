@@ -9,6 +9,7 @@
 #include "serial.h"
 #include "sensors.h"
 #include "led.h"
+#include "sounds.h"
 #include "stm32f446xx_timer_mort.h"
 
 static struct GameStatus game;
@@ -103,6 +104,7 @@ void initServices(void)
     writeMotorPower(0);
     writeAirLEDs(0);
     showTarget(0);
+    startWelcomeTune(); // WELCOME phase sound.
 }
 
 void showTarget(uint32_t number)
@@ -111,6 +113,10 @@ void showTarget(uint32_t number)
     writeTargetLED(1, number == 1);
     writeTargetLED(2, number == 2);
     writeTargetLED(3, number == 3);
+    if(number != 0)
+    {
+        startTargetBeeps(number); // Beep the LED number, then play the ball-height tone.
+    }
 }
 
 void startGame(void)
@@ -138,6 +144,7 @@ void stopGame(enum GameResult result)
     writeMotorPower(0);
     writeAirLEDs(0);
     showTarget(0);
+    startWelcomeTune(); // Back to WELCOME: play the welcome tune again.
 }
 
 void addAir(void)
