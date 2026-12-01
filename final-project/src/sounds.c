@@ -24,13 +24,22 @@ static const struct Step beeps[] = {
     {1500, 130}, {0, 100}, {1500, 130}, {0, 100}, {1500, 130}, {0, 100}
 };
 
+// Countdown after START: 3 beeps, 1 second apart ("3, 2, 1"), then a higher, longer
+// "go" beep. The game starts when the go beep ends (3.5 s, FAN_COUNTDOWN_US).
+static const struct Step countdown[] = {
+    {1000, 200}, {0, 800},  // 3
+    {1000, 200}, {0, 800},  // 2
+    {1000, 200}, {0, 800},  // 1
+    {1500, 500}             // Go!
+};
+
 // Win: rising "ta-da" C5 E5 G5 C6, last note held.
 static const struct Step winTune[] = {
     {523, 150}, {0, 30},  // C5
     {659, 150}, {0, 30},  // E5
     {784, 150}, {0, 30},  // G5
     {1047, 600},          // C6 (held)
-    {0, 1000}             // Pause before the welcome tune.
+    {0, 400}              // Pause before the next play.
 };
 
 // Lose: a warble that alternates high and low while sliding down, then two low blips.
@@ -38,7 +47,7 @@ static const struct Step loseTune[] = {
     {1000, 70}, {750, 70}, {900, 70}, {675, 70}, {810, 70}, {610, 70},
     {730, 70}, {550, 70}, {660, 70}, {495, 70}, {590, 70}, {445, 70},
     {530, 70}, {400, 70}, {480, 70}, {360, 70}, {0, 150},
-    {200, 120}, {0, 80}, {200, 120}, {0, 1000}
+    {200, 120}, {0, 80}, {200, 120}, {0, 400}
 };
 
 // Ball height -> pitch.
@@ -69,9 +78,12 @@ enum AfterTune
 {
     THEN_REPEAT,     // Loop the same list (welcome tune).
     THEN_BALL_TONE,  // Switch to the ball-height tone (after target beeps).
-    THEN_WELCOME     // Go back to the welcome tune (after win/lose).
+    THEN_WELCOME,    // Go back to the welcome tune (after win/lose).
+    THEN_SILENT      // Stop (after the countdown; the game then starts its own sounds).
 };
 static enum AfterTune afterTune;
+static uint32_t playsLeft;        // Times the current list still has to play (win/lose = 3).
+#define END_TUNE_PLAYS 3          // Win and lose tunes each play this many times.
 
 static int32_t filteredBall;      // Low-pass filtered ball ADC; 0 = no valid reading yet.
 static uint32_t lastBallTime;
@@ -83,6 +95,7 @@ static void startSteps(const struct Step * list, uint32_t count, enum AfterTune 
     stepCount = count;
     stepIndex = 0;
     afterTune = after;
+    playsLeft = 1;
     stepStartTime = readTimer2();
     playTone(steps[0].frequency);
     mode = SOUND_TUNE;
@@ -93,14 +106,21 @@ void startWelcomeTune(void)
     startSteps(welcomeTune, sizeof(welcomeTune) / sizeof(welcomeTune[0]), THEN_REPEAT);
 }
 
+void startCountdownBeeps(void)
+{
+    startSteps(countdown, sizeof(countdown) / sizeof(countdown[0]), THEN_SILENT);
+}
+
 void startWinTune(void)
 {
     startSteps(winTune, sizeof(winTune) / sizeof(winTune[0]), THEN_WELCOME);
+    playsLeft = END_TUNE_PLAYS;
 }
 
 void startLoseTune(void)
 {
     startSteps(loseTune, sizeof(loseTune) / sizeof(loseTune[0]), THEN_WELCOME);
+    playsLeft = END_TUNE_PLAYS;
 }
 
 void startTargetBeeps(uint32_t led)
@@ -154,6 +174,11 @@ static void updateTune(uint32_t now)
     stepIndex = stepIndex + 1;
     if(stepIndex >= stepCount)
     {
+        if(afterTune == THEN_SILENT)
+        {
+            stopSounds(); // Countdown done.
+            return;
+        }
         if(afterTune == THEN_BALL_TONE)
         {
             startBallTone(); // Beeps done: the tone now shows the ball height.
@@ -161,7 +186,14 @@ static void updateTune(uint32_t now)
         }
         if(afterTune == THEN_WELCOME)
         {
-            startWelcomeTune(); // Win/lose tune done: back to the welcome tune.
+            playsLeft = playsLeft - 1;
+            if(playsLeft == 0)
+            {
+                startWelcomeTune(); // Win/lose tune played 3 times: back to the welcome tune.
+                return;
+            }
+            stepIndex = 0; // Play the win/lose tune again.
+            playTone(steps[stepIndex].frequency);
             return;
         }
         stepIndex = 0; // THEN_REPEAT: loop the welcome tune.

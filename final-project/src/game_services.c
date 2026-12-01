@@ -21,6 +21,7 @@ static uint32_t startPressCount;
 static enum { FAN_IDLE, FAN_SPOOLING, FAN_HOLDING, FAN_TRACKING, FAN_FAULT } fanState;
 static uint32_t lastTach, lastValidBall, lastSafeBall;
 static uint32_t spoolStartTime, spoolReadyCount;
+static uint32_t atSpeed; // 1 once the fan has reached 4000 RPM during the countdown.
 static uint32_t lastAirTime;
 static uint64_t airRemaining;
 static uint32_t gameStartTime;
@@ -63,21 +64,30 @@ void startSpoolUp(void)
     fanState = FAN_SPOOLING;
     spoolStartTime = readTimer2();
     spoolReadyCount = 0;
+    atSpeed = 0;
     game.fanDuty = setFanTargetRPM(FAN_SPOOL_RPM);
+    startCountdownBeeps(); // Stops the welcome tune and beeps "3, 2, 1".
 }
 
-// Called for each tach reading while spooling. Starts the game once the fan is at speed.
+// Called for each tach reading while spooling.
+// The game starts when BOTH are true:
+//   - the "3, 2, 1" countdown is over (FAN_COUNTDOWN_US after START), and
+//   - the fan has reached 4000 RPM (so the ball is already in the air).
 static void checkSpoolUp(uint32_t rpm, uint32_t now)
 {
-    if(rpm >= FAN_SPOOL_READY_RPM && rpm <= FAN_TACH_MAX_VALID_RPM) spoolReadyCount++;
-    else spoolReadyCount = 0;
-
-    if(spoolReadyCount >= FAN_SPOOL_READY_SAMPLES)
+    if(atSpeed == 0)
     {
-        fanState = FAN_HOLDING; // Keep 4000 RPM until height control takes over.
-        queEvent(FAN_SPOOLED, 0);
+        if(rpm >= FAN_SPOOL_READY_RPM && rpm <= FAN_TACH_MAX_VALID_RPM) spoolReadyCount++;
+        else spoolReadyCount = 0;
+        if(spoolReadyCount >= FAN_SPOOL_READY_SAMPLES) atSpeed = 1;
     }
-    else if(now - spoolStartTime >= FAN_SPOOL_TIMEOUT_US)
+
+    if(atSpeed != 0 && now - spoolStartTime >= FAN_COUNTDOWN_US)
+    {
+        fanState = FAN_HOLDING;   // Keep 4000 RPM until height control takes over.
+        queEvent(FAN_SPOOLED, 0); // Game starts: air LEDs come on.
+    }
+    else if(atSpeed == 0 && now - spoolStartTime >= FAN_SPOOL_TIMEOUT_US)
     {
         stopHeightControl();
         queEvent(FAN_SPOOL_FAILED, 0);

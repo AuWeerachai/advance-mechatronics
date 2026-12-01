@@ -20,12 +20,14 @@ static const uint32_t targetDistances[TARGET_LED_COUNT] =
 };
 
 static struct TargetStatus target;
+static uint32_t ledOrderChoice; // Row of ledOrders (random LED order) used this game, 0-5.
 static uint32_t previousSampleTime;
 static uint32_t previousSampleInRange;
 
 
 static void resetCycle(void);
 static void startCycle(uint32_t now);
+static void enterHoming(void);
 static uint32_t checkBallAtTarget(uint32_t ballTarget);
 static void accumulateHoldingTime(uint32_t ballTarget, uint32_t sampleTime);
 
@@ -41,6 +43,11 @@ void initAllStateMachines(void)
     gameState = WELCOME;
     roundState = ROUND_INACTIVE;
     resetPumpStateMachine();
+    // Power-up: send the clock arm home right away, so the first START press starts a game.
+    if(readClockStart() != MOTOR_SENSOR_BLOCKED)
+    {
+        enterHoming();
+    }
 }
 
 enum GameState readGameState(void)
@@ -69,8 +76,9 @@ static void resetGame(enum GameResult result)
     stopGame(result);
     gameState = WELCOME;
     resetStartButton();
-    if((result == WON || result == LOST) && !readGameStatus()->motorFault
-       && readClockStart() != MOTOR_SENSOR_BLOCKED)
+    // After any game end (win, lose, stop or error), send the arm home automatically,
+    // unless the motor reported a fault.
+    if(!readGameStatus()->motorFault && readClockStart() != MOTOR_SENSOR_BLOCKED)
         enterHoming();
 }
 
@@ -109,8 +117,12 @@ void runGameStateMachine(struct Event event)
         case SPOOLING:
             if(event.type == FAN_SPOOLED)
             {
-                // Fan is at speed: start the round timers, air drain and clock arm now.
+                // Fan is at speed and the ball is bobbing: start the game now
+                // (air LEDs on, round timers, air drain and clock arm).
                 uint32_t now = readTimer2();
+                // Random LED order: the time in ms is unpredictable (START press and
+                // fan spool time vary), so its remainder after dividing by 6 picks a row.
+                ledOrderChoice = (now / 1000) % 6;
                 startGame(now);
                 resetCycle();
                 startCycle(now);
@@ -273,11 +285,19 @@ const struct TargetStatus * readTargetCurrent(void)
     return &target;
 }
 
+// All 6 possible orders of the 3 target LEDs. One is picked at random for each game.
+static const enum TargetLED ledOrders[6][3] = {
+    {targetLED_1, targetLED_2, targetLED_3},
+    {targetLED_1, targetLED_3, targetLED_2},
+    {targetLED_2, targetLED_1, targetLED_3},
+    {targetLED_2, targetLED_3, targetLED_1},
+    {targetLED_3, targetLED_1, targetLED_2},
+    {targetLED_3, targetLED_2, targetLED_1}
+};
 static void startCycle(uint32_t now)
 {
-    static const enum TargetLED order[] = {targetLED_2, targetLED_1, targetLED_3};
     resetBallFilter();
-    target.activeLED = order[target.roundNumber];
+    target.activeLED = ledOrders[ledOrderChoice][target.roundNumber];
     showTarget(target.activeLED);
     target.distance = targetDistances[target.activeLED - 1];
     target.roundNumber = target.roundNumber + 1;

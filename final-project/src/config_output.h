@@ -21,6 +21,7 @@
 #define FAN_SPOOL_READY_RPM 3900U        // Counts as "at speed" at or above this.
 #define FAN_SPOOL_READY_SAMPLES 3U       // Tach readings in a row at speed (50 ms apart).
 #define FAN_SPOOL_TIMEOUT_US 15000000U   // Give up and return to WELCOME after this.
+#define FAN_COUNTDOWN_US 3500000U        // "3, 2, 1, go" countdown after START; game starts after it.
 #define FAN_TACH_MAX_JUMP_RPM 1500U  // Bigger change between two 50 ms readings = noise.
 #define FAN_TACH_MAX_REJECTED 3U     // Accept the new speed after this many rejections in a row.
 // Initial PWM estimate from the measured fan curve, before feedback correction.
