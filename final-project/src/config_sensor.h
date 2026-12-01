@@ -40,7 +40,7 @@
 #define BALL_TOP_DISTANCE_MM 239U
 #define BALL_MIDDLE_DISTANCE_MM 400U
 #define BALL_BOTTOM_DISTANCE_MM 565U
-#define BALL_TARGET_TOLERANCE_MM 30U
+#define BALL_TARGET_TOLERANCE_MM 20U // Ball must stay within +/-2 cm of the LED to score.
 #define BALL_TOP_ADC 2900U
 #define BALL_MIDDLE_ADC 2130U // Measured with the fan off and the ball centered on the green LED.
 #define BALL_BOTTOM_ADC 1900U

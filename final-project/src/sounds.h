@@ -7,6 +7,8 @@
 // main-loop pass and it changes notes when their time is up.
 
 void startWelcomeTune(void);           // Loop the start of Fur Elise (WELCOME phase).
+void startWinTune(void);               // 3 high + 3 low beeps, then the welcome tune.
+void startLoseTune(void);              // Falling high-low warble, then the welcome tune.
 void startTargetBeeps(uint32_t led);   // LED 1 (top) = 3 beeps, 2 = 2 beeps, 3 (bottom) = 1 beep,
                                        // then the ball-height tone plays.
 void stopSounds(void);

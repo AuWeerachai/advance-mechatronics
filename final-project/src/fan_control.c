@@ -10,6 +10,7 @@ static int32_t integralError;
 static uint32_t previousMeasuredRPM;
 static uint32_t targetChangeTime;
 static uint32_t fanStarting;
+static uint32_t rejectedReadings; // Tach readings rejected in a row as impossible jumps.
 static const uint32_t calibrationRPM[] = FAN_CALIBRATION_RPM;
 static const uint32_t calibrationDuty[] = FAN_CALIBRATION_DUTY;
 
@@ -44,6 +45,7 @@ void initFanControl(void)
     integralError = 0;
     previousMeasuredRPM = 0;
     fanStarting = 0;
+    rejectedReadings = 0;
     previousControlTime = readTimer2();
     targetChangeTime = previousControlTime;
     writeFanDuty(0);
@@ -57,6 +59,8 @@ uint32_t setFanTargetRPM(uint32_t rpm)
         fanDuty = 0;
         integralError = 0;
         fanStarting = 0;
+        previousMeasuredRPM = 0; // Next start has no old speed to compare with.
+        rejectedReadings = 0;
         writeFanDuty(0);
         return 0;
     }
@@ -123,9 +127,22 @@ uint32_t updateFanRPM(uint32_t measuredRPM)
     {
         // No reading yet (fan starting) or an impossible reading (tach noise):
         // keep the current PWM. Do not jump the fan or build up I on bad data.
-        previousMeasuredRPM = 0; // The next good reading has nothing to compare with.
         return fanDuty;
     }
+    if(previousMeasuredRPM != 0)
+    {
+        // The fan cannot change speed this much between two readings; treat a big
+        // jump as tach noise. If several readings in a row agree on the jump, it is
+        // real (or the old value was noise), so accept it.
+        uint32_t jump = measuredRPM > previousMeasuredRPM ? measuredRPM - previousMeasuredRPM
+                                                          : previousMeasuredRPM - measuredRPM;
+        if(jump > FAN_TACH_MAX_JUMP_RPM && rejectedReadings < FAN_TACH_MAX_REJECTED)
+        {
+            rejectedReadings = rejectedReadings + 1;
+            return fanDuty;
+        }
+    }
+    rejectedReadings = 0;
     if(previousMeasuredRPM == 0)
     {
         previousMeasuredRPM = measuredRPM; // First good reading: no D kick from a stale value.

@@ -19,6 +19,11 @@
 #define EXTI_PR_LINE12_FLAG_MASK ((uint32_t)0x1000) // Bit 12: pending edge on line 12.
 #define NVIC_ISER1_EXTI15_10_ENABLE ((uint32_t)0x100) // Bit 8: interrupt 40, EXTI lines 10-15.
 
+// PD12 input level, used to confirm a tach edge is a real pulse and not a noise spike.
+#define PORTD_IDR_REGISTER (GPIOD_BASE_MORT + 0x10)
+#define PORTD_IDR_PIN12_MASK ((uint32_t)0x1000)
+#define TACH_CONFIRM_US 3U // Real tach pulses stay HIGH for milliseconds; spikes last microseconds.
+
 #define PORTC_MODER_REGISTER (GPIOC_BASE_MORT + 0x00)
 #define PORTC_PUPDR_REGISTER (GPIOC_BASE_MORT + 0x0C)
 #define PORTC_IDR_REGISTER (GPIOC_BASE_MORT + 0x10)
@@ -203,6 +208,19 @@ void EXTI15_10_IRQHandler(void)
         // Clear this flag before counting, so another edge can be recorded.
         reg_pointer = (volatile uint32_t *)EXTI_PR_REGISTER;
         *reg_pointer = EXTI_PR_LINE12_FLAG_MASK;
+
+        // Wait a few microseconds, then check the pin is still HIGH.
+        // A noise spike is already gone by then, so it is not counted.
+        uint32_t edgeTime = readTimer2();
+        while(readTimer2() - edgeTime < TACH_CONFIRM_US)
+        {
+        }
+        reg_pointer = (volatile uint32_t *)PORTD_IDR_REGISTER;
+        if((*reg_pointer & PORTD_IDR_PIN12_MASK) == 0)
+        {
+            return; // Spike, not a pulse.
+        }
+
         fanTachPulses = (uint16_t)(fanTachPulses + 1);
         {
             uint32_t now = readTimer2();

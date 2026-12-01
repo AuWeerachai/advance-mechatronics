@@ -159,7 +159,10 @@ void stopGame(enum GameResult result)
     stopClockArm();
     writeAirLEDs(0);
     showTarget(0);
-    startWelcomeTune(); // Back to WELCOME: play the welcome tune again.
+    // End-of-game sound: win or lose tune (each then returns to the welcome tune).
+    if(result == WON) startWinTune();
+    else if(result == LOST) startLoseTune();
+    else startWelcomeTune(); // Stopped or error: straight back to the welcome tune.
 }
 
 void addAir(void)

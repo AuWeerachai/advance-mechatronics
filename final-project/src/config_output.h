@@ -15,6 +15,8 @@
 #define FAN_MIN_RUNNING_RPM 600U
 #define FAN_MAX_RPM 6400U
 #define FAN_TACH_MAX_VALID_RPM 7000U // Readings above this are tach noise and are ignored.
+#define FAN_TACH_MAX_JUMP_RPM 1500U  // Bigger change between two 50 ms readings = noise.
+#define FAN_TACH_MAX_REJECTED 3U     // Accept the new speed after this many rejections in a row.
 // Initial PWM estimate from the measured fan curve, before feedback correction.
 #define FAN_CALIBRATION_RPM {600U, 1280U, 1800U, 3200U, 3660U, 5100U, 6400U}
 #define FAN_CALIBRATION_DUTY {200U, 250U, 300U, 440U, 500U, 690U, 1000U}
