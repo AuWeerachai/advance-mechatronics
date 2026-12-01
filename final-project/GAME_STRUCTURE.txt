@@ -1,18 +1,20 @@
 Air Levitation Tower -- game software
 
+Workflow diagram: game-workflow.svg
+
 Organization (Pre-Lecture 12: events, framework, services and state machines)
 
 main.c          Initialize modules, then check events, service one queued event,
-                and send at most one ready serial character per loop.
+                send at most one ready serial character and update the sound each loop.
 game_events.c/h      Detect sensor changes, timed ball samples and timer expirations.
                 An event contains a type, value and Timer 2 timestamp.
 game_framework.c/h   FIFO queue; dispatch one event per call to executeService().
 game_services.c/h    Route events and perform actions: start/stop, air, fan and status.
 game_stateMachine.c/h
-                WELCOME/PLAYING/HOMING game machine, REPOSITIONING/HOLDING round
+                WELCOME/SPOOLING/PLAYING/HOMING game machine, REPOSITIONING/HOLDING round
                 machine, and the separate min-max-min pump machine. Also selects
                 targets, checks ball distance, accumulates holding time and tracks
-                passed rounds. Consecutive targets must differ.
+                passed rounds. Each game uses all three LEDs in one of six orders.
 sensors.c/h     Read ball, hand, lever and motor sensors; initialize tachometer
                 input and convert interrupt pulse counts into RPM events.
 interruptcontroller_mort.c/h
@@ -40,24 +42,24 @@ Holding timeout -> HOLDING_TIMEOUT -> round machine checks accumulated time
 
 Game behavior with the default rules
 
-1. WELCOME: fan duty is zero. Read the external START button only in this state.
-   After a stable release, a press stable for 30 ms posts START_BUTTON_PRESSED.
-   Every bounce restarts the stability timer. There is no delay or wait loop.
-   Press PF15 with START blocked and END clear to play. Press it away from START
-   to home the arm first. Once home, release and press the button to play.
-2. Start with 100% air, reset pump progress and light the middle target. The order is middle, top, bottom.
-3. REPOSITIONING lasts 12 seconds from the moment the target is selected.
-4. At 12 seconds, start scoring wherever the ball is.
-5. During the next 3 seconds, add up time within 3 cm of the target. At least
-   2.4 seconds captures it. Separate visits count toward the same total.
-6. Always play all 3 rounds. At 45 seconds, 2 or 3 captures wins. Otherwise
-   the result is LOST. Serial status shows the score throughout play and homing.
-7. The END sensor and motor faults stop the clock arm. Scoring continues on the
-   game timer. After the result, the arm returns to START unless it is already
-   home or a motor fault needs attention. Serial x and queue overflow stop play.
-8. During PLAYING the button is not read, and START_BUTTON_PRESSED is ignored.
-   Returning to WELCOME resets debounce: require a stable release followed by
-   a new stable press. A held button cannot restart the game.
+1. At power-up the arm homes automatically if it is away from START.
+   In WELCOME the game reads the external button. Release and press it with
+   START blocked and END clear. Debounce takes 30 ms. A press away from START
+   requests homing.
+2. In SPOOLING the fan targets 4000 RPM and the speaker plays the countdown.
+   Three consecutive tach readings from 3900 to 7000 RPM qualify the fan.
+   Once qualified and at least 3.5 seconds after START, the service posts
+   FAN_SPOOLED. If the fan has not qualified by 15 seconds, the attempt stops.
+3. On FAN_SPOOLED the tank starts full, the arm begins its sweep and the first
+   12-second reposition period begins. The current time selects one of six
+   orders for the three target LEDs.
+4. After repositioning, score the next 3 seconds. At least 1.5 seconds within
+   2 cm of the selected LED captures it. Separate visits count toward the total.
+5. Each game schedules 3 rounds. After 45 seconds of play, at least 2 captures
+   wins. The speaker plays the result tune and serial reports the score.
+6. During play the END sensor or a motor fault stops the arm while the round
+   clock continues. A stop request or queue overflow stops play. On game exit
+   the arm automatically returns home if it is away and has no motor fault.
 
 Ball sampling occurs every 10 ms. Each sample describes the following interval.
 An interval longer than BALL_SAMPLE_MAX_GAP_US is not credited. Time beyond
@@ -75,13 +77,13 @@ Pumping, air and hand control run during both round phases
   reference PWM, 10 LEDs last 15 seconds without pumping. Zero PWM consumes no air.
   Pump progress resets at each reward and at game start/stop.
 - With the hand absent or outside the calibrated 20–64 cm command range, the
-  fan drive stays off. An invalid reading removes drive on its first check.
-  Ten consecutive valid 10 ms samples enable it again.
+  fan holds 4000 RPM during play while air remains. Ten consecutive valid
+  10 ms hand samples enable height tracking again.
   The height loop runs every 10 ms and the fan speed loop every 50 ms.
   Any air remaining permits full PWM. At zero air the fan stops.
 - Zero air stops the fan command but does not itself end the game. Pumping can
   restore air; the ball still has to meet its current round deadline.
-- The selected LED scores the ball against its physical height, within 30 mm.
+- The selected LED scores the ball against its physical height, within 20 mm.
   The player sets the position command with the hand sensor.
 
 Hand-to-ball position mapping for position control
@@ -167,9 +169,9 @@ SYSCFG selects PD12; EXTI selects rising edges; NVIC enables EXTI15_10.
 
 Non-blocking execution
 
-Runtime never waits for a sensor, timer or UART. Queue producers all run in the
-main loop. The only startup wait is the existing 10 us ADC stabilization delay.
-The tach interrupt only updates its pulse count; the main loop posts RPM events.
+The main loop polls sensors, timers and UART. Startup includes the 10 us ADC
+stabilization delay. The tach interrupt rechecks PD12 after 3 us to reject
+short spikes and records pulse timing. The main loop posts RPM events.
 The interrupt does not access the event queue.
 
 Build: make
