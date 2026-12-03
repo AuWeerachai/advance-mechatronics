@@ -102,15 +102,45 @@ event-driven state machines.
 
 \begin{figure}[H]
 \centering
-\includegraphics[height=0.4\textheight]{figures/cad_front.png}\hspace{1cm}
-\includegraphics[height=0.4\textheight]{figures/cad_iso.png}
-\caption{CAD, front and three-quarter views. About 30\,in tall.}
+\includegraphics[height=9cm]{figures/photo_scale_1.jpg}\hspace{0.5cm}
+\includegraphics[height=9cm]{figures/photo_scale_2.jpg}
+\caption{The finished tower during play, shown for scale.}
+\end{figure}
+
+\clearpage
+\begin{figure}[H]
+\centering
+\includegraphics[height=0.85\textheight]{figures/cad_iso.png}
+\caption{CAD, three-quarter view from above, enclosure transparent. About 30\,in tall.}
+\end{figure}
+
+\clearpage
+\begin{figure}[H]
+\centering
+\includegraphics[height=0.85\textheight]{figures/cad_iso_bottom.png}
+\caption{CAD, three-quarter view from below, enclosure transparent.}
+\end{figure}
+\clearpage
+
+\begin{figure}[H]
+\centering
+\includegraphics[height=0.55\textheight]{figures/cad_front_base.png}
+\caption{Front view, enclosure transparent: launch button, fan and nozzle under the tube, air bar, time pointer
+with its slot sensors, pump lever and the side vent fan.}
 \end{figure}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.75\textwidth]{figures/cad_front_base.png}
-\caption{Base, enclosure transparent.}
+\includegraphics[width=0.48\textwidth]{figures/cad_lever_section.png}\hfill
+\includegraphics[width=0.38\textwidth]{figures/cad_nozzle_section.png}
+\caption{Section views. Left: pump lever pivot on bearings, with the extension spring that returns the lever.
+Right: nozzle between the fan and the tube.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.45\textwidth]{figures/cad_led_holder.png}
+\caption{Target LED holder along the tube.}
 \end{figure}
 
 \begin{table}[H]
@@ -339,12 +369,21 @@ AddAir():      air += 10 % (1 LED), max 100 %
 \end{lstlisting}
 
 %==================================================================
+\clearpage
 \section{Schematics}
 
-\begin{figure}[p]
+\begin{figure}[H]
 \centering
-\includegraphics[angle=90,height=0.9\textheight]{figures/system_schematic.png}
+\includegraphics[angle=90,height=0.85\textheight]{figures/system_schematic.png}
 \caption{Full schematic.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[height=7cm]{figures/photo_inside_1.jpg}\hfill
+\includegraphics[height=7cm]{figures/photo_inside_2.jpg}
+\caption{Inside the base. Left: Nucleo, a Sharp IR sensor, the air bar LEDs and the wiring. Right: the speaker and
+its board, the air bar driver and the labelled wire harness.}
 \end{figure}
 
 % No image yet. Add figures/sch_power.png, then uncomment.
@@ -363,12 +402,22 @@ converted to distance with a calibration curve. The hand distance selects one of
 \caption{Home and end slot sensors, Omron EE-SX1042 (the emitter and phototransistor symbols stand in for the
 EE-SX1042); 22\,k$\Omega$/47\,k$\Omega$ divider and 0.1\,\textmu F filter on each output (HOME\_SLOT, END\_SLOT).}\end{figure}
 
+\begin{figure}[H]\centering
+\includegraphics[height=6cm]{figures/board_slots_front.jpg}\hspace{1cm}
+\includegraphics[height=6cm]{figures/board_slots_back.jpg}
+\caption{Slot sensor protoboard, front (left) and back (right).}\end{figure}
+
 \begin{figure}[H]\centering\includegraphics[width=0.5\textwidth]{figures/sch_fan.png}
 \caption{Fan. 12\,V 4-wire fan; PWM sets speed; tach gives RPM and stall detection.}\end{figure}
 
 \begin{figure}[H]\centering\includegraphics[width=0.75\textwidth]{figures/sch_motor.png}
 \caption{Gearmotor. L293 H-bridge on 12\,V with flyback diodes (1N4001); TXB0104 level shifter between the 3.3\,V
 controller and the 5\,V encoder lines.}\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[height=5.6cm]{figures/board_motor_front.jpg}\hfill
+\includegraphics[height=5.6cm]{figures/board_motor_back.jpg}
+\caption{Motor driver protoboard, front (left) and back (right).}\end{figure}
 
 % No image yet. Add figures/sch_encoder.png, then uncomment.
 % \begin{figure}[H]\centering\includegraphics[width=0.75\textwidth]{figures/sch_encoder.png}
@@ -377,21 +426,38 @@ controller and the 5\,V encoder lines.}\end{figure}
 \begin{figure}[H]\centering\includegraphics[width=0.55\textwidth]{figures/sch_audio.png}
 \caption{Audio. Timer PWM (SPK\_PWM) into a PAM8302 class-D amp on 5\,V, driving the speaker.}\end{figure}
 
+\begin{figure}[H]\centering
+\includegraphics[height=7cm]{figures/board_speaker_front.jpg}\hspace{1cm}
+\includegraphics[height=7cm]{figures/board_speaker_back.jpg}
+\caption{Speaker protoboard with the PAM8302 amp and the speaker (left), and the back of the board (right).}\end{figure}
+
 \begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/sch_airbar.png}
 \caption{Air bar. 10 LEDs, each switched by a 2N3904 from a GPIO pin; number lit shows the air level.}\end{figure}
 
+\begin{figure}[H]\centering
+\includegraphics[height=5.5cm]{figures/board_airbar_front.jpg}\hfill
+\includegraphics[height=5.5cm]{figures/board_airbar_back.jpg}
+\caption{10-LED air bar driver protoboard, front (left) and back (right).}\end{figure}
+
 \begin{figure}[H]\centering\includegraphics[width=0.55\textwidth]{figures/sch_tube.png}
 \caption{Target LEDs. 3 LEDs on 5\,V, switched by 2N3904s; one lit at a time.}\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[height=9cm]{figures/board_tube_led.jpg}
+\caption{One target LED circuit inside the tube's LED holder: the LED and its 2N3904 are wired point to point, with
+heat-shrink over the joints.}\end{figure}
 
 % No image yet. Add figures/sch_btnled.png, then uncomment.
 % \begin{figure}[H]\centering\includegraphics[width=0.75\textwidth]{figures/sch_btnled.png}
 % \caption{Button LED. PWM through a 2N3904 so it can fade in and out.}\end{figure}
 
 %==================================================================
+\clearpage
 \section{Bill of Materials}
 
 \begin{table}[H]
 \centering\footnotesize
+\renewcommand{\arraystretch}{1.1}% tighter rows so the whole BOM fits on one page
 \begin{tabularx}{\textwidth}{L{1.7cm} c Y L{2.6cm} r r}
 \toprule
 \textbf{Vendor} & \textbf{Qty} & \textbf{Item / Purpose} & \textbf{Part \#} & \textbf{Unit (\$)} & \textbf{Total (\$)} \\
