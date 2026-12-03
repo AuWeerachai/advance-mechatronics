@@ -1,52 +1,43 @@
-// sensor config and calibration constants
 #include "config_sensor.h"
 #include "sensors.h"
 
-// ball sensor calibration table: adc -> distance from sensor face
+// ball Sharp calibration, near to far (ADC drops as distance increases for ball)
 static const struct
 {
-    // raw adc reading
-    int32_t adc;
-    // distance from the sensor face in mm
-    int32_t faceDistanceMm;
-} ballCalibration[] = {
-    // near to far, adc drops as the ball gets farther
-    {BALL_ADC_BACK_20_CM, 200 - BALL_SENSOR_DEPTH_MM},
+    int32_t adc;             // raw ball sensor reading
+    int32_t faceDistanceMm;  // distance from sensor face to ball center, mm
+}
+ballCalibration[] =
+{
+    {BALL_ADC_BACK_20_CM, 200 - BALL_SENSOR_DEPTH_MM},  // ruler from sensor back, subtract sensor depth
     {BALL_TOP_ADC, BALL_TOP_DISTANCE_MM},
     {BALL_MIDDLE_ADC, BALL_MIDDLE_DISTANCE_MM},
     {BALL_BOTTOM_ADC, BALL_BOTTOM_DISTANCE_MM},
     {BALL_ADC_BACK_70_CM, 700 - BALL_SENSOR_DEPTH_MM}
 };
 
-// turn a ball adc reading into a distance in mm
+// convert ball ADC to distance from sensor face in mm, 0 if out of range
 uint32_t calculateBallDistanceMm(uint32_t reading)
 {
-    // segment index
     unsigned int i = 0;
-    // index of the last table entry
     unsigned int last = sizeof(ballCalibration) / sizeof(ballCalibration[0]) - 1;
-    // interpolation scratch values
     int32_t adcSpan, distanceSpan, distance;
 
-    // out of range, no valid reading
     if(reading < BALL_ADC_MIN || reading > BALL_ADC_MAX)
     {
-        // 0 = invalid
-        return 0;
+        return 0;                                                             // invalid reading
     }
 
-    // Use the two surrounding measurements. At the valid limits, extend the end segment.
-    while(i + 1 < last && (int32_t)reading < ballCalibration[i + 1].adc)
+    while(i + 1 < last && (int32_t)reading < ballCalibration[i + 1].adc)      // at either limit, use the end pair
     {
-        // move to the next segment
-        i++;
+        i++;                                                                  // next pair of points, toward the far end
     }
-    // adc and distance change across this segment
+
     adcSpan = ballCalibration[i].adc - ballCalibration[i + 1].adc;
     distanceSpan = ballCalibration[i + 1].faceDistanceMm - ballCalibration[i].faceDistanceMm;
-    // linear interp, scaled by adcSpan to stay in ints
+
     distance = ballCalibration[i].faceDistanceMm * adcSpan
-               + (ballCalibration[i].adc - (int32_t)reading) * distanceSpan;
-    // divide back out with rounding
-    return (uint32_t)((distance + adcSpan / 2) / adcSpan);
+               + (ballCalibration[i].adc - (int32_t)reading) * distanceSpan;  // estimate using the slope of this pair
+
+    return (uint32_t)((distance + adcSpan / 2) / adcSpan);                    // divide back down, round to nearest mm
 }

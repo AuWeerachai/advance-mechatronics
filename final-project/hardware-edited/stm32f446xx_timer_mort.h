@@ -1,7 +1,7 @@
+#include <stdint.h>
+
 #ifndef STM32F446XX_TIMER_MORT_H
 #define STM32F446XX_TIMER_MORT_H
-
-#include <stdint.h>
 
 void initTimer2(void);
 uint32_t readTimer2(void);

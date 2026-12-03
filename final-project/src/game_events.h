@@ -1,7 +1,7 @@
+#include <stdint.h>
+
 #ifndef GAME_EVENTS_H
 #define GAME_EVENTS_H
-
-#include <stdint.h>
 
 enum EventType
 {
@@ -11,7 +11,7 @@ enum EventType
     HAND_CHANGED,
     HAND_REMOVED,
     BALL_SAMPLE_READY,
-    BALL_HEIGHT_READY, // Filtered ball distance in mm, or 0 outside calibration.
+    BALL_HEIGHT_READY,
     LEVER_REACHED_MINIMUM,
     LEVER_REACHED_MAXIMUM,
     PUMP_COMPLETE,
@@ -25,8 +25,8 @@ enum EventType
     ROUND_PASSED,
     ROUND_FAILED,
     FAN_RPM_READY,
-    FAN_SPOOLED,       // Fan reached the start speed: the game clock can start.
-    FAN_SPOOL_FAILED,  // Fan did not reach the start speed in time.
+    FAN_SPOOLED,
+    FAN_SPOOL_FAILED,
     STATUS_TIMEOUT,
     STOP_REQUESTED,
     HELP_REQUESTED,
@@ -36,19 +36,22 @@ enum EventType
 struct Event
 {
     enum EventType type;
-    uint32_t value; // Hand: cm; ball/timer events: confirmed target number (0-3); other events: level/count.
-    // Ball events carry a snapshot, so queued readings keep their original status.
-    uint32_t time;  // Timer 2 microseconds when the event was posted.
+    uint32_t value;
+    uint32_t time;
 };
 
 void initEvents(void);
-void resetStartButton(void);
 void checkEvents(void);
-void stopRoundTimer(void);
-enum EventType leverLimit(uint32_t reading);
-void resetLeverChecker(void);
 void refreshSensors(void);
+
+void resetStartButton(void);
+
 uint32_t readQualifiedHandDistance(void);
+
+void resetLeverChecker(void);
+enum EventType leverLimit(uint32_t reading);
+
 void startRoundTimer(enum EventType event, uint32_t startTime, uint32_t duration);
+void stopRoundTimer(void);
 
 #endif

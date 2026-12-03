@@ -1,7 +1,7 @@
+#include <stdint.h>
+
 #ifndef GAME_CONFIG_H
 #define GAME_CONFIG_H
-
-#include <stdint.h>
 
 // Game rules. Each round always uses the full reposition and holding periods.
 #ifndef TARGET_ROUND_COUNT
@@ -46,13 +46,11 @@
 #ifndef PUMPS_PER_AIR_LED
 #define PUMPS_PER_AIR_LED 1
 #endif
+
 // PWM is in parts per 1000. A full tank lasts one round at the reference duty.
 #define AIR_REFERENCE_PWM 538 // Initial estimate at 3950 RPM from the measured fan curve.
 #define AIR_FULL_BUDGET ((uint64_t)AIR_REFERENCE_PWM * ((uint64_t)TARGET_REPOSITION_US + TARGET_HOLD_US))
 #define AIR_BUDGET_PER_PERCENT (AIR_FULL_BUDGET / AIR_MAXIMUM)
-// Include raw sensor readings in normal game status.
-#define PRINT_SENSOR_DEBUG 1
-
 
 #if TARGET_ROUND_COUNT == 0 || TARGET_ROUND_COUNT > 3 || TARGET_REPOSITION_US == 0 || TARGET_HOLD_US == 0
 #error "Select 1 to 3 rounds and positive target periods."

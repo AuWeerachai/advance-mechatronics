@@ -1,422 +1,26 @@
-// headers for state machine, services, sensors, motor and config
 #include "game_stateMachine.h"
 #include "game_framework.h"
 #include "game_services.h"
 #include "config_sensor.h"
 #include "config_output.h"
 #include "sensors.h"
-#include "motor_position.h"
+#include "clock_control.h"
 #include "stm32f446xx_timer_mort.h"
 #include "game_config.h"
 
-// top-level game state (welcome/spooling/playing/homing)
-static enum GameState gameState;
-// where we are in the lever pump stroke
-static enum PumpState pumpState;
-// where we are in the current target round
-static enum RoundState roundState;
+static enum GameState gameState;    // overall game state
+static enum PumpState pumpState;    // next lever position needed for a full stroke
+static enum RoundState roundState;  // current target round phase
 
-// target heights in cm, indexed by led number - 1
 static const uint32_t targetDistances[TARGET_LED_COUNT] =
 {
-    // cm for led 1, 2, 3
-    TARGET_LED_1_DISTANCE_CM,
-    TARGET_LED_2_DISTANCE_CM,
-    TARGET_LED_3_DISTANCE_CM
+    TARGET_LED_1_DISTANCE_CM,  // LED 1, top
+    TARGET_LED_2_DISTANCE_CM,  // LED 2, middle
+    TARGET_LED_3_DISTANCE_CM   // LED 3, bottom
 };
 
-// current round info, also read for status prints
-static struct TargetStatus target;
-static uint32_t ledOrderChoice; // Row of ledOrders (random LED order) used this game, 0-5.
-// timestamp of the last ball sample while holding
-static uint32_t previousSampleTime;
-// was the ball on target at the last sample
-static uint32_t previousSampleInRange;
-
-
-// local helpers, defined further down
-static void resetCycle(void);
-static void startCycle(uint32_t now);
-static void enterHoming(void);
-static uint32_t checkBallAtTarget(uint32_t ballTarget);
-static void accumulateHoldingTime(uint32_t ballTarget, uint32_t sampleTime);
-
-// put pump tracking back to waiting for lever at bottom
-void resetPumpStateMachine(void)
-{
-    // lever has to hit bottom before a stroke counts
-    pumpState = PUMP_WAIT_FOR_MINIMUM;
-    // clear the lever limit checker too
-    resetLeverChecker();
-}
-
-// set all state machines up at boot
-void initAllStateMachines(void)
-{
-    // clear round/target info
-    resetCycle();
-    // start on the welcome screen
-    gameState = WELCOME;
-    // no round running
-    roundState = ROUND_INACTIVE;
-    // pump tracking back to start
-    resetPumpStateMachine();
-    // Power-up: send the clock arm home right away, so the first START press starts a game.
-    if(readClockStart() != MOTOR_SENSOR_BLOCKED)
-    {
-        // arm isn't home, go home
-        enterHoming();
-    }
-}
-
-// getter for the game state
-enum GameState readGameState(void)
-{
-    // current game state
-    return gameState;
-}
-// getter for the round state
-enum RoundState readCycleState(void)
-{
-    // current round state
-    return roundState;
-}
-
-// switch to homing and start moving the arm back
-static void enterHoming(void)
-{
-    // mark that we're homing
-    gameState = HOMING;
-    // kick off the motor toward home
-    startHoming();
-}
-
-// end the game and clean everything up
-static void resetGame(enum GameResult result)
-{
-    // drop any leftover events
-    clearEvent();
-    // reset pump stroke tracking
-    resetPumpStateMachine();
-    // no round running anymore
-    roundState = ROUND_INACTIVE;
-    // kill the round timer
-    stopRoundTimer();
-    // target led off
-    target.activeLED = targetLED_OFF;
-    // reset the ball height filter
-    resetBallFilter();
-    // stop arm, leds off, play win/lose tune
-    stopGame(result);
-    // back to welcome
-    gameState = WELCOME;
-    // need a fresh START press
-    resetStartButton();
-    // After any game end (win, lose, stop or error), send the arm home automatically,
-    // unless the motor reported a fault.
-    if(!readGameStatus()->motorFault && readClockStart() != MOTOR_SENSOR_BLOCKED)
-        // send the arm home
-        enterHoming();
-}
-
-// main game state machine, handles one event
-void runGameStateMachine(struct Event event)
-{
-    // act based on which state we're in
-    switch(gameState)
-    {
-        // waiting for START
-        case WELCOME:
-            // check what came in
-            switch(event.type)
-            {
-                // player hit START
-                case START_BUTTON_PRESSED:
-                    // only start if arm is home and not at the end stop
-                    if(readClockStart() == MOTOR_SENSOR_BLOCKED && readClockEnd() != MOTOR_SENSOR_BLOCKED)
-                    {
-                        // Spin the fan up first; the game starts when it reaches speed.
-                        clearEvent();
-                        // fresh pump tracking for the new game
-                        resetPumpStateMachine();
-                        // spin the fan up and do the 3-2-1 beeps
-                        startSpoolUp();
-                        // wait for fan to hit speed
-                        gameState = SPOOLING;
-                    }
-                    // arm isn't home, can't start yet
-                    else if(readClockStart() != MOTOR_SENSOR_BLOCKED)
-                    {
-                        // send it home first
-                        enterHoming();
-                    }
-                    break;
-                // stop asked for
-                case STOP_REQUESTED:
-                    // end and reset
-                    resetGame(STOPPED);
-                    break;
-                // event queue overflowed
-                case QUEUE_OVERFLOW:
-                    // bail with a queue error
-                    resetGame(EVENT_QUEUE_ERROR);
-                    break;
-                // anything else
-                default:
-                    break; // Ignore play events while waiting for a button press.
-            }
-            break;
-
-        // fan spinning up, waiting for it to reach speed
-        case SPOOLING:
-            // fan's at speed
-            if(event.type == FAN_SPOOLED)
-            {
-                // Fan is at speed and the ball is bobbing: start the game now
-                // (air LEDs on, round timers, air drain and clock arm).
-                uint32_t now = readTimer2();
-                // Random LED order: the time in ms is unpredictable (START press and
-                // fan spool time vary), so its remainder after dividing by 6 picks a row.
-                ledOrderChoice = (now / 1000) % 6;
-                // start game: air leds, timers, clock arm
-                startGame(now);
-                // clear round info
-                resetCycle();
-                // light the first target
-                startCycle(now);
-                // we're live
-                gameState = PLAYING;
-            }
-            // fan never got there or stop asked, end it
-            else if(event.type == FAN_SPOOL_FAILED || event.type == STOP_REQUESTED) resetGame(STOPPED);
-            // queue overflow, end with error
-            else if(event.type == QUEUE_OVERFLOW) resetGame(EVENT_QUEUE_ERROR);
-            break;
-
-        // arm moving back home
-        case HOMING:
-            // arm hit home (or motor faulted)
-            if((event.type == MOTOR_HOME_CHANGED && event.value) || event.type == MOTOR_FAULT)
-            {
-                // stop the motor
-                stopClockArm();
-                // back to welcome
-                gameState = WELCOME;
-                // wait for a fresh START
-                resetStartButton();
-            }
-            // stop asked, end it
-            else if(event.type == STOP_REQUESTED) resetGame(STOPPED);
-            // queue overflow, end with error
-            else if(event.type == QUEUE_OVERFLOW) resetGame(EVENT_QUEUE_ERROR);
-            break;
-
-        // game running
-        case PLAYING:
-            // check what came in
-            switch(event.type)
-            {
-                // stop asked
-                case STOP_REQUESTED:
-                    // end the game
-                    resetGame(STOPPED);
-                    break;
-                // queue overflow
-                case QUEUE_OVERFLOW:
-                    // end with error
-                    resetGame(EVENT_QUEUE_ERROR);
-                    break;
-                // motor fault or game time's up
-                case MOTOR_FAULT:
-                case GAME_TIMEOUT:
-                    // stop the clock arm
-                    stopClockArm();
-                    break;
-                // arm reached the end stop
-                case MOTOR_END_CHANGED:
-                    // stop it there
-                    if(event.value) stopClockArm();
-                    break;
-                // round finished, pass or fail
-                case ROUND_PASSED:
-                case ROUND_FAILED:
-                    // count it if they passed
-                    if(event.type == ROUND_PASSED) target.roundsPassed++;
-                    // was that the last round?
-                    if(target.roundNumber == TARGET_ROUND_COUNT)
-                    {
-                        // win if enough rounds passed, else lose
-                        resetGame(target.roundsPassed >= CAPTURES_TO_WIN ? WON : LOST);
-                    }
-                    else
-                    {
-                        // next round starts right when this hold window ends
-                        startCycle(target.holdingStartTime + TARGET_HOLD_US);
-                    }
-                    break;
-                // player finished a pump stroke
-                case PUMP_COMPLETE:
-                    // count it, adds air every few pumps
-                    addAir();
-                    break;
-                // hand seen or moved
-                case HAND_PRESENT:
-                case HAND_CHANGED:
-                    // set fan speed from hand distance
-                    updateFan(event.value);
-                    break;
-                // hand gone
-                case HAND_REMOVED:
-                    // tell the fan logic there's no hand
-                    updateFan(0);
-                    break;
-                // everything else
-                default:
-                    break; // Other events belong to their services or the cycle machine.
-            }
-            break;
-        // unknown state, shouldn't happen
-        default:
-            // reset with an error
-            resetGame(EVENT_QUEUE_ERROR);
-            break;
-    }
-}
-
-// round state machine: reposition then hold
-void runCycleStateMachine(struct Event event)
-{
-    // only run during a game
-    if(gameState != PLAYING)
-    {
-        // not playing, ignore
-        return;
-    }
-    // act on the round phase
-    switch(roundState)
-    {
-        // player moving ball to the new target
-        case REPOSITIONING:
-            // Entering the range early does not shorten the reposition period.
-            if(event.type == REPOSITION_TIMEOUT)
-            {
-                // hold window starts exactly when reposition time ends
-                target.holdingStartTime = target.repositionStartTime + TARGET_REPOSITION_US;
-                // no hold time counted yet
-                target.timeInRange = 0;
-                // remember this sample time
-                previousSampleTime = event.time;
-                // is the ball on target right now
-                previousSampleInRange = checkBallAtTarget(event.value);
-                // start the hold timer
-                startRoundTimer(HOLDING_TIMEOUT, target.holdingStartTime, TARGET_HOLD_US);
-                // now holding
-                roundState = HOLDING;
-            }
-            break;
-        // counting time on target
-        case HOLDING:
-            // new ball reading
-            if(event.type == BALL_SAMPLE_READY)
-            {
-                // add time if ball was on target
-                accumulateHoldingTime(event.value, event.time);
-            }
-            // hold window over
-            else if(event.type == HOLDING_TIMEOUT)
-            {
-                // count the last bit
-                accumulateHoldingTime(event.value, event.time);
-                // round done
-                roundState = ROUND_INACTIVE;
-                // enough time on target?
-                if(target.timeInRange >= TARGET_REQUIRED_TIME_US)
-                {
-                    // pass
-                    queEvent(ROUND_PASSED, 0);
-                }
-                else
-                {
-                    // fail
-                    queEvent(ROUND_FAILED, 0);
-                }
-            }
-            break;
-        // no round running
-        case ROUND_INACTIVE:
-        default:
-            break; // Await the game machine's next-cycle or end-game action.
-    }
-}
-
-// Return 1 once, when the lever completes minimum -> maximum -> minimum.
-uint32_t advancePumpStroke(enum PumpState *state, enum EventType limit)
-{
-    // step through the stroke
-    switch(*state)
-    {
-        // lever needs to hit bottom first
-        case PUMP_WAIT_FOR_MINIMUM:
-            // then wait for top
-            if(limit == LEVER_REACHED_MINIMUM) *state = PUMP_WAIT_FOR_MAXIMUM;
-            break;
-        // waiting for lever at top
-        case PUMP_WAIT_FOR_MAXIMUM:
-            // then wait for it to come back down
-            if(limit == LEVER_REACHED_MAXIMUM) *state = PUMP_WAIT_FOR_RETURN;
-            break;
-        // waiting for lever back at bottom
-        case PUMP_WAIT_FOR_RETURN:
-            // back at bottom, stroke done
-            if(limit == LEVER_REACHED_MINIMUM)
-            {
-                // next stroke just needs the top again
-                *state = PUMP_WAIT_FOR_MAXIMUM;
-                // one full pump
-                return 1;
-            }
-            break;
-    }
-    // no full stroke yet
-    return 0;
-}
-
-// feed lever events to the pump tracker
-void runPumpStateMachine(struct Event event)
-{
-    // only count pumps during a game
-    if(gameState == PLAYING && advancePumpStroke(&pumpState, event.type))
-    {
-        // tell the game a pump finished
-        queEvent(PUMP_COMPLETE, 0);
-    }
-}
-
-// Target selection, filtered ADC-band checks and holding-time calculations.
-static void resetCycle(void)
-{
-    // clear target info and the sample history
-    target.roundNumber = 0;
-    target.roundsPassed = 0;
-    target.activeLED = targetLED_OFF;
-    target.distance = 0;
-    target.repositionStartTime = 0;
-    target.holdingStartTime = 0;
-    target.timeInRange = 0;
-    previousSampleTime = 0;
-    previousSampleInRange = 0;
-}
-
-// read-only pointer to current target info
-const struct TargetStatus * readTargetCurrent(void)
-{
-    // hand back the target struct
-    return &target;
-}
-
-// All 6 possible orders of the 3 target LEDs. One is picked at random for each game.
+// one LED order per row, each target used once
 static const enum TargetLED ledOrders[6][3] = {
-    // each row is one led order
     {targetLED_1, targetLED_2, targetLED_3},
     {targetLED_1, targetLED_3, targetLED_2},
     {targetLED_2, targetLED_1, targetLED_3},
@@ -424,69 +28,352 @@ static const enum TargetLED ledOrders[6][3] = {
     {targetLED_3, targetLED_1, targetLED_2},
     {targetLED_3, targetLED_2, targetLED_1}
 };
-// start a new round with the next target
+
+static struct TargetStatus target;      // active target and round score
+static uint32_t ledOrderChoice;         // LED order for this game, row 0 to 5
+static uint32_t previousSampleTime;     // previous hold sample time in us
+static uint32_t previousSampleInRange;  // 1 if the previous sample matched the target
+
+static void enterHoming(void);
+static void resetGame(enum GameResult result);
+static void resetCycle(void);
+static void startCycle(uint32_t now);
+static uint32_t checkBallAtTarget(uint32_t ballTarget);
+static void accumulateHoldingTime(uint32_t ballTarget, uint32_t sampleTime);
+
+// set the starting states and home the arm if needed
+void initAllStateMachines(void)
+{
+    resetCycle();                                 // clear round and scoring history
+    gameState = WELCOME;                          // wait for START
+    roundState = ROUND_INACTIVE;                  // no active round
+    resetPumpStateMachine();
+
+    if(readClockStart() != MOTOR_SENSOR_BLOCKED)  // # IF the arm is away from START at power-up
+    {
+        enterHoming();                            // return the arm home before play
+    }
+}
+
+// read the current game state
+enum GameState readGameState(void)
+{
+    return gameState;
+}
+
+
+// handle one game event in WELCOME, SPOOLING, HOMING or PLAYING
+void runGameStateMachine(struct Event event)
+{
+    switch(gameState)
+    {
+        case WELCOME:
+            switch(event.type)
+            {
+                case START_BUTTON_PRESSED:
+                    if(readClockStart() == MOTOR_SENSOR_BLOCKED && readClockEnd() != MOTOR_SENSOR_BLOCKED)  // # IF the arm blocks START and END is clear
+                    {
+                        clearEvent();                                                                       // discard events from WELCOME
+                        resetPumpStateMachine();                                                            // require a new pump stroke
+                        startSpoolUp();                                                                     // start the fan and countdown beeps
+                        gameState = SPOOLING;                                                               // wait for fan speed and countdown
+                    }
+                    else if(readClockStart() != MOTOR_SENSOR_BLOCKED)                                       // # IF the arm is away from START
+                    {
+                        enterHoming();                                                                      // home the arm before another start attempt
+                    }
+                    break;
+
+                case STOP_REQUESTED:
+                    resetGame(STOPPED);
+                    break;
+
+                case QUEUE_OVERFLOW:
+                    resetGame(EVENT_QUEUE_ERROR);
+                    break;
+
+                default:
+                    break;
+            }
+            break;
+
+        case SPOOLING:
+            if(event.type == FAN_SPOOLED)                                                                   // # IF fan speed and countdown are ready
+            {
+                uint32_t now = readTimer2();                                                                // game start time in us
+                ledOrderChoice = (now / 1000) % 6;                                                          // use timer milliseconds to pick one of 6 LED orders
+                startGame(now);                                                                             // fill the tank and start the clock arm
+                resetCycle();                                                                               // clear the score for this game
+                startCycle(now);                                                                            // light the first target and start its timer
+                gameState = PLAYING;                                                                        // accept play events
+            }
+            else if(event.type == FAN_SPOOL_FAILED || event.type == STOP_REQUESTED) resetGame(STOPPED);     // # IF startup failed or STOP was requested, end startup
+            else if(event.type == QUEUE_OVERFLOW) resetGame(EVENT_QUEUE_ERROR);                             // # IF events were lost, record a queue error
+            break;
+
+        case HOMING:
+            if((event.type == MOTOR_HOME_CHANGED && event.value) || event.type == MOTOR_FAULT)              // # IF the arm reached START or the motor reported a fault
+            {
+                stopClockArm();                                                                             // end the return move
+                gameState = WELCOME;
+                resetStartButton();                                                                         // require a release before another start
+            }
+            else if(event.type == STOP_REQUESTED) resetGame(STOPPED);                                       // # IF STOP was requested, record a stopped result
+            else if(event.type == QUEUE_OVERFLOW) resetGame(EVENT_QUEUE_ERROR);                             // # IF events were lost, record a queue error
+            break;
+
+        case PLAYING:
+            switch(event.type)
+            {
+                case STOP_REQUESTED:
+                    resetGame(STOPPED);
+                    break;
+
+                case QUEUE_OVERFLOW:
+                    resetGame(EVENT_QUEUE_ERROR);
+                    break;
+
+                case MOTOR_FAULT:
+                case GAME_TIMEOUT:
+                    stopClockArm();                                                                         // stop the arm, round scoring continues
+                    break;
+
+                case MOTOR_END_CHANGED:
+                    if(event.value) stopClockArm();                                                         // # IF the arm blocks END, stop the motor
+                    break;
+
+                case ROUND_PASSED:
+                case ROUND_FAILED:
+                    if(event.type == ROUND_PASSED) target.roundsPassed++;                                   // # IF the round passed, count one capture
+
+                    if(target.roundNumber == TARGET_ROUND_COUNT)                                            // # IF this was the last round
+                    {
+                        resetGame(target.roundsPassed >= CAPTURES_TO_WIN ? WON : LOST);                     // win when the capture count meets the minimum
+                    }
+                    else
+                    {
+                        startCycle(target.holdingStartTime + TARGET_HOLD_US);                               // start the next round at the scheduled end of this hold
+                    }
+                    break;
+
+                case PUMP_COMPLETE:
+                    addAir();                                                                               // credit one complete lever stroke
+                    break;
+
+                case HAND_PRESENT:
+                case HAND_CHANGED:
+                    updateFan(event.value);                                                                 // set the ball height command from hand distance
+                    break;
+
+                case HAND_REMOVED:
+                    updateFan(0);                                                                           // clear the hand command
+                    break;
+
+                default:
+                    break;
+            }
+            break;
+
+        default:
+            resetGame(EVENT_QUEUE_ERROR);                                                                   // reset after an unknown game state
+            break;
+    }
+}
+
+// move the clock arm back to START
+static void enterHoming(void)
+{
+    gameState = HOMING;  // watch for the START sensor or a motor fault
+    startHoming();       // start the return move
+}
+
+// end play, save the result and return the arm home if needed
+static void resetGame(enum GameResult result)
+{
+    clearEvent();                                                                  // discard events left from this game
+    resetPumpStateMachine();
+    roundState = ROUND_INACTIVE;                                                   // stop scoring ball samples
+    stopRoundTimer();                                                              // cancel the reposition or hold timeout
+
+    target.activeLED = targetLED_OFF;                                              // clear the selected target
+    resetBallFilter();
+    stopGame(result);                                                              // stop the outputs and save the result
+
+    gameState = WELCOME;
+    resetStartButton();                                                            // require a fresh button press
+
+    if(!readGameStatus()->motorFault && readClockStart() != MOTOR_SENSOR_BLOCKED)  // # IF the arm is away from START and the motor has no fault
+        enterHoming();                                                             // return the arm home
+}
+
+
+// time the reposition and hold periods and score one round
+void runCycleStateMachine(struct Event event)
+{
+    if(gameState != PLAYING)                                                                  // # IF the game is outside PLAYING
+    {
+        return;                                                                               // skip round timing and scoring
+    }
+
+    switch(roundState)
+    {
+        case REPOSITIONING:
+            if(event.type == REPOSITION_TIMEOUT)                                              // # IF the reposition period ended
+            {
+                target.holdingStartTime = target.repositionStartTime + TARGET_REPOSITION_US;  // start the hold at the scheduled reposition deadline
+                target.timeInRange = 0;                                                       // start with zero time on target
+                previousSampleTime = event.time;                                              // save the first sample time in us
+                previousSampleInRange = checkBallAtTarget(event.value);                       // use this reading for the first hold interval
+
+                startRoundTimer(HOLDING_TIMEOUT, target.holdingStartTime, TARGET_HOLD_US);    // schedule the hold deadline
+                roundState = HOLDING;                                                         // start scoring ball samples
+            }
+            break;
+
+        case HOLDING:
+            if(event.type == BALL_SAMPLE_READY)                                               // # IF a new ball sample arrived
+            {
+                accumulateHoldingTime(event.value, event.time);                               // count the interval since the previous sample
+            }
+            else if(event.type == HOLDING_TIMEOUT)                                            // # IF the hold period ended
+            {
+                accumulateHoldingTime(event.value, event.time);                               // count the last interval up to the deadline
+                roundState = ROUND_INACTIVE;                                                  // finish scoring this round
+
+                if(target.timeInRange >= TARGET_REQUIRED_TIME_US)                             // # IF on-target time meets the hold requirement
+                {
+                    queEvent(ROUND_PASSED, 0);                                                // report a capture to the game
+                }
+                else
+                {
+                    queEvent(ROUND_FAILED, 0);                                                // report a missed target to the game
+                }
+            }
+            break;
+
+        case ROUND_INACTIVE:
+        default:
+            break;
+    }
+}
+
+
+// select the next target LED and start its reposition timer
 static void startCycle(uint32_t now)
 {
-    // fresh filter so old readings don't count
-    resetBallFilter();
-    // pick this round's led from the random order
-    target.activeLED = ledOrders[ledOrderChoice][target.roundNumber];
-    // light it up
-    showTarget(target.activeLED);
-    // look up its height in cm
-    target.distance = targetDistances[target.activeLED - 1];
-    // bump round count
-    target.roundNumber = target.roundNumber + 1;
-    // reposition window starts now
-    target.repositionStartTime = now;
-    // no hold time yet
-    target.timeInRange = 0;
-    // ball not on target yet
+    resetBallFilter();                                                 // discard samples from the previous round
+    target.activeLED = ledOrders[ledOrderChoice][target.roundNumber];  // take the next LED from this game’s order
+    showTarget(target.activeLED);                                      // light the LED and play its beep pattern
+
+    target.distance = targetDistances[target.activeLED - 1];           // LED 1 uses index 0
+    target.roundNumber = target.roundNumber + 1;                       // count the round just started
+
+    target.repositionStartTime = now;                                  // scheduled round start in us
+    target.timeInRange = 0;                                            // clear the previous hold time
     previousSampleInRange = 0;
-    // time the reposition window
-    startRoundTimer(REPOSITION_TIMEOUT, now, TARGET_REPOSITION_US);
-    // player is repositioning
+
+    startRoundTimer(REPOSITION_TIMEOUT, now, TARGET_REPOSITION_US);    // schedule the end of repositioning
     roundState = REPOSITIONING;
 }
 
-// 1 if ball is in the active target's band
-static uint32_t checkBallAtTarget(uint32_t ballTarget)
+// read the current round phase
+enum RoundState readCycleState(void)
 {
-    // Only the selected target's confirmed ADC band counts.
-    return target.activeLED != targetLED_OFF && ballTarget == (uint32_t)target.activeLED;
+    return roundState;
 }
 
-// add on-target time between the last sample and this one
+// clear the score, target and sample history for a new game
+static void resetCycle(void)
+{
+    target.roundNumber = 0;     // next round uses the first slot in the LED order
+    target.roundsPassed = 0;    // start with zero captures
+    target.activeLED = targetLED_OFF;
+    target.distance = 0;
+
+    target.repositionStartTime = 0;
+    target.holdingStartTime = 0;
+    target.timeInRange = 0;     // accumulated hold time in us
+
+    previousSampleTime = 0;
+    previousSampleInRange = 0;  // no previous sample on target
+}
+
+// check whether the ball is at the selected LED
+static uint32_t checkBallAtTarget(uint32_t ballTarget)
+{
+    return target.activeLED != targetLED_OFF && ballTarget == (uint32_t)target.activeLED;  // 1 when the sample matches the active LED, 0 otherwise
+}
+
+// count time spent at the target during the hold period
 static void accumulateHoldingTime(uint32_t ballTarget, uint32_t sampleTime)
 {
-    // time into the hold for prev/current sample, and the gap
     uint32_t previousElapsed;
     uint32_t currentElapsed;
     uint32_t sampleGap;
 
-    // prev sample time into the hold window
-    previousElapsed = previousSampleTime - target.holdingStartTime;
-    // this sample time into the hold window
-    currentElapsed = sampleTime - target.holdingStartTime;
-    // time between the two samples
-    sampleGap = sampleTime - previousSampleTime;
-    // don't count past the end of the hold
-    if(currentElapsed > TARGET_HOLD_US)
+    previousElapsed = previousSampleTime - target.holdingStartTime;                  // previous sample time since hold start, in us
+    currentElapsed = sampleTime - target.holdingStartTime;                           // current sample time since hold start, in us
+    sampleGap = sampleTime - previousSampleTime;                                     // time between readings, in us
+
+    if(currentElapsed > TARGET_HOLD_US)                                              // # IF the reading came after the hold deadline
     {
-        // clamp to the hold length
-        currentElapsed = TARGET_HOLD_US;
+        currentElapsed = TARGET_HOLD_US;                                             // stop counting at the deadline
     }
 
-    // The previous sample describes the interval until this sample.
-    // Do not award unobserved time if sampling was delayed or stopped.
-    if(previousSampleInRange != 0 && sampleGap <= BALL_SAMPLE_MAX_GAP_US
-       && previousElapsed < TARGET_HOLD_US && currentElapsed >= previousElapsed)
+    if(previousSampleInRange != 0 && sampleGap <= BALL_SAMPLE_MAX_GAP_US             // # IF the last sample was on target and the gap is short enough
+       && previousElapsed < TARGET_HOLD_US && currentElapsed >= previousElapsed)     // only count forward time inside the hold period
     {
-        // add the time since the last sample
-        target.timeInRange = target.timeInRange + currentElapsed - previousElapsed;
+        target.timeInRange = target.timeInRange + currentElapsed - previousElapsed;  // add this interval to the score in us
     }
-    // this sample becomes the previous one
-    previousSampleTime = sampleTime;
-    // remember if the ball is on target now
-    previousSampleInRange = checkBallAtTarget(ballTarget);
+
+    previousSampleTime = sampleTime;                                                 // use this timestamp for the next interval
+    previousSampleInRange = checkBallAtTarget(ballTarget);                           // use this ball position until the next sample
+}
+
+
+
+// read the selected target, round score and timing
+const struct TargetStatus * readTargetCurrent(void)
+{
+    return &target;
+}
+
+// check for a completed pump stroke during play
+void runPumpStateMachine(struct Event event)
+{
+    if(gameState == PLAYING && advancePumpStroke(&pumpState, event.type))  // # IF playing and the lever completed a full stroke
+    {
+        queEvent(PUMP_COMPLETE, 0);                                        // send one pump completion to the game
+    }
+}
+
+// track minimum to maximum and back to minimum, return 1 for a full stroke
+uint32_t advancePumpStroke(enum PumpState *state, enum EventType limit)
+{
+    switch(*state)
+    {
+        case PUMP_WAIT_FOR_MINIMUM:
+            if(limit == LEVER_REACHED_MINIMUM) *state = PUMP_WAIT_FOR_MAXIMUM;  // # IF the lever is at minimum, wait for maximum
+            break;
+
+        case PUMP_WAIT_FOR_MAXIMUM:
+            if(limit == LEVER_REACHED_MAXIMUM) *state = PUMP_WAIT_FOR_RETURN;   // # IF the lever is at maximum, wait for its return
+            break;
+
+        case PUMP_WAIT_FOR_RETURN:
+            if(limit == LEVER_REACHED_MINIMUM)                                  // # IF the lever returned to minimum
+            {
+                *state = PUMP_WAIT_FOR_MAXIMUM;                                 // the next stroke starts from this minimum
+                return 1;                                                       // one complete stroke
+            }
+            break;
+    }
+    return 0;                                                                   // stroke incomplete
+}
+
+// reset stroke tracking to wait for the lever minimum
+void resetPumpStateMachine(void)
+{
+    pumpState = PUMP_WAIT_FOR_MINIMUM;  // require a minimum reading before counting a stroke
+    resetLeverChecker();                // report the current lever endpoint on the next check
 }

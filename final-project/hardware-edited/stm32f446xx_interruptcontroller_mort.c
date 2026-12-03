@@ -56,7 +56,6 @@ static volatile int32_t encoderCount;  // forward steps minus reverse steps
 static uint32_t previousPins;          // last A/B reading, used to tell direction
 
 // fan tach
-static volatile uint16_t fanTachPulses;               // pulse count, wraps from 65535 to 0
 static volatile uint32_t fanTachVersion;              // update counter, odd = writing, even = done
 static volatile uint32_t fanTachLastEdge;             // last edge used for timing, in us
 static volatile uint32_t fanTachPeriodSum;            // sum of saved periods, in us
@@ -166,7 +165,6 @@ void initFanTachInterrupt(void)
     reg_pointer = (volatile uint32_t *)EXTI_IMR_REGISTER;
     *reg_pointer = *reg_pointer & ~((uint32_t)EXTI_IMR_LINE12_ENABLE);           // mask tach line during setup
 
-    fanTachPulses = 0;
     fanTachVersion = 0;
     fanTachLastEdge = 0;
     fanTachPeriodSum = 0;
@@ -189,12 +187,6 @@ void initFanTachInterrupt(void)
     *reg_pointer = *reg_pointer | EXTI_IMR_LINE12_ENABLE;                        // unmask line 12
     reg_pointer = (volatile uint32_t *)NVIC_ISER1_REGISTER;
     *reg_pointer = NVIC_ISER1_EXTI15_10_ENABLE;                                  // enable shared handler
-}
-
-// get fan tach pulse count
-uint32_t readFanTachPulses(void)
-{
-    return fanTachPulses;
 }
 
 // get average time between fan pulses in us, 0 if missing or stale
@@ -255,7 +247,6 @@ void EXTI15_10_IRQHandler(void)
             return;                                                                            // PD12 already LOW, skip pulse
         }
 
-        fanTachPulses = (uint16_t)(fanTachPulses + 1);                                         // pulse passed the pin check
         uint32_t now = readTimer2();                                                           // current time in us
         uint32_t period = now - fanTachLastEdge;                                               // time since last accepted edge
 

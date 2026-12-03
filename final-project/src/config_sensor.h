@@ -1,7 +1,7 @@
+#include <stdint.h>
+
 #ifndef CONFIG_SENSOR_H
 #define CONFIG_SENSOR_H
-
-#include <stdint.h>
 
 // Lever on PF5, CN12 pin 36. Each end zone covers 30% of measured travel.
 #define PUMP_MIN_ADC 2589
@@ -12,7 +12,6 @@
 #define PUMP_HIGH_ADC (PUMP_MAX_ADC - PUMP_END_ZONE_ADC)
 
 // Hand Sharp calibration: hand sensor output on PF4 (CN12 pin 38).
-#define SHARP_MIN_DISTANCE_CM 20
 #define SHARP_MAX_DISTANCE_CM 70
 #define SHARP_ADC_20_CM ((uint32_t)3175)
 #define SHARP_ADC_26_CM ((uint32_t)2585)
@@ -45,14 +44,6 @@
 #define BALL_MIDDLE_ADC 2130 // Measured with the fan off and the ball centered on the green LED.
 #define BALL_BOTTOM_ADC 1900
 
-// Previous sensor's raw ADC bands for replaying the older bench experiments.
-// Top: white / PE10. Middle: green / PE12. Bottom: blue / PE14.
-#define BALL_TOP_ACCEPT_ADC_MIN 2500
-#define BALL_TOP_ACCEPT_ADC_MAX 3200
-#define BALL_MIDDLE_ACCEPT_ADC_MIN 2250
-#define BALL_MIDDLE_ACCEPT_ADC_MAX 2450
-#define BALL_BOTTOM_ACCEPT_ADC_MIN 1700
-#define BALL_BOTTOM_ACCEPT_ADC_MAX 2100
 #define BALL_ADC_FILTER_SAMPLES 5 // Discard highest/lowest, average remaining readings.
 #define BALL_TARGET_CONFIRM_SAMPLES 3 // Three consecutive checks before changing inside/outside status.
 
@@ -60,6 +51,7 @@
 #define SENSOR_CHECK_INTERVAL_US 10000
 #define HAND_REARM_SAMPLES 10 // Require consecutive valid samples after the hand leaves.
 #define BALL_SAMPLE_MAX_GAP_US (2 * SENSOR_CHECK_INTERVAL_US)
+
 // Accept a button press/release only after it stays unchanged for this long.
 #ifndef START_BUTTON_DEBOUNCE_US
 #define START_BUTTON_DEBOUNCE_US 30000

@@ -15,6 +15,7 @@
 #define FAN_MIN_RUNNING_RPM 600
 #define FAN_MAX_RPM 6400
 #define FAN_TACH_MAX_VALID_RPM 7000 // Readings above this are tach noise and are ignored.
+
 // Game start: spin the fan up to this speed before the game clock and air drain start.
 // It is also the speed the fan holds when no hand is detected during play.
 #define FAN_SPOOL_RPM 4000
@@ -24,9 +25,11 @@
 #define FAN_COUNTDOWN_US 3500000        // "3, 2, 1, go" countdown after START; game starts after it.
 #define FAN_TACH_MAX_JUMP_RPM 1500  // Bigger change between two 50 ms readings = noise.
 #define FAN_TACH_MAX_REJECTED 3     // Accept the new speed after this many rejections in a row.
+
 // Initial PWM estimate from the measured fan curve, before feedback correction.
 #define FAN_CALIBRATION_RPM {600, 1280, 1800, 3200, 3660, 5100, 6400}
 #define FAN_CALIBRATION_DUTY {200, 250, 300, 440, 500, 690, 1000}
+
 // PID corrections use duty units out of 1000.
 #define FAN_KP_DIVISOR 4
 #define FAN_KI_DIVISOR 12500 // Integral uses RPM error multiplied by elapsed milliseconds.

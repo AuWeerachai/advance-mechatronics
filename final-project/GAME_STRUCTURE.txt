@@ -20,7 +20,7 @@ interruptcontroller_mort.c/h
 serial.c/h      Buffered ready-only UART; no runtime UART wait loops.
 led.c/h         Air LED pin array and absolute updates of the first N LEDs.
 motor.c/h       Fan PWM and separate motor direction/enable PWM commands.
-motor_position.c/h  Move the clock arm along its timed path and reverse it to HOME.
+clock_control.c/h  Move the clock arm along its timed path and reverse it to HOME.
 ball_height_control.c/h  Map hand distance to ball position and correct the requested fan RPM.
 fan_control.c/h  Compare requested and measured RPM and adjust fan PWM.
 game_config.h   Game rules, target distances, sample intervals and air settings.
@@ -172,8 +172,7 @@ The interrupt does not access the event queue.
 
 Build: make
 Flash build/main.bin. Arduino Serial Monitor at 115200 baud shows game status
-every 0.5 s. PRINT_SENSOR_DEBUG in src/game_config.h adds raw hand, ball and
-lever ADC, filtered ball ADC and both clock inputs to the status line.
+every 0.5 s.
 Hardware tests (tests/): build one, then flash its .bin instead of main.bin.
   make led-test      air LEDs count up, then each target LED lights in turn
   make fan-test      fan PWM steps 0%, 30%, 60%, 100%

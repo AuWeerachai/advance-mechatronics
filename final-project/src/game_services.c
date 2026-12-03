@@ -1,4 +1,3 @@
-// pull in all the hardware + game modules we lean on
 #include "config_output.h"
 #include "ball_height_control.h"
 #include "config_sensor.h"
@@ -6,7 +5,7 @@
 #include "game_stateMachine.h"
 #include "game_config.h"
 #include "game_framework.h"
-#include "motor_position.h"
+#include "clock_control.h"
 #include "fan_control.h"
 #include "serial.h"
 #include "sensors.h"
@@ -14,413 +13,551 @@
 #include "sounds.h"
 #include "stm32f446xx_timer_mort.h"
 
-// the one shared game status struct everyone reads
-static struct GameStatus game;
-// how many times START got hit, just for the debug print
-static uint32_t startPressCount;
-// FAN_SPOOLING: game start, spinning up to FAN_SPOOL_RPM.
-// FAN_HOLDING:  holding FAN_SPOOL_RPM (no hand detected, or waiting for the game to start).
-// FAN_TRACKING: ball height control from the hand zone.
+static struct GameStatus game;                          // game readings, outputs and result
+static uint32_t startPressCount;                        // start presses shown in serial status
+
 static enum { FAN_IDLE, FAN_SPOOLING, FAN_HOLDING, FAN_TRACKING, FAN_FAULT } fanState;
-// timestamps for the tach and ball watchdogs
-static uint32_t lastTach, lastValidBall, lastSafeBall;
-// when spool-up began and how many good rpm reads in a row
-static uint32_t spoolStartTime, spoolReadyCount;
-static uint32_t atSpeed; // 1 once the fan has reached 4000 RPM during the countdown.
-// last time we charged air usage
-static uint32_t lastAirTime;
-// air budget left, in pwm-duty x microseconds
-static uint64_t airRemaining;
-// when the round clock started
-static uint32_t gameStartTime;
+static uint32_t lastTach, lastValidBall, lastSafeBall;  // last times for nonzero RPM, valid distance and distance below the top limit, in us
+static uint32_t spoolStartTime, spoolReadyCount;        // countdown start in us and consecutive good RPM readings
+static uint32_t atSpeed;                                // 1 once the ready-speed check passes
 
-// how many air LEDs should be on, rounded up
-static uint32_t airLEDCount(void)
-{
-    // Keep the last LED lit while there is any air in the tank.
-    return (game.airLevel + AIR_PER_LED - 1) / AIR_PER_LED;
-}
+static uint32_t lastAirTime;                            // last air-use update in us
+static uint64_t airRemaining;                           // air left in PWM duty units × us
+static uint32_t gameStartTime;                          // start of play in us
 
-// kill the fan and reset the height PID
-static void stopHeightControl(void)
-{
-    // fan target to 0, grab the resulting duty
-    game.fanDuty = setFanTargetRPM(0);
-    // mark fan as idle
-    fanState = FAN_IDLE;
-    // wipe PID state so next start is clean
-    resetBallHeightControl();
-}
+static void updateAir(uint32_t now);
+static uint32_t airLEDCount(void);
+static void applyGameFan(void);
+static void controlBallHeight(uint32_t mm, uint32_t now);
+static void checkSpoolUp(uint32_t rpm, uint32_t now);
+static void holdSpoolSpeed(void);
+static void stopHeightControl(void);
+static void printGameResult(void);
+static void printDistanceCm(uint32_t distanceMm);
 
-// park the fan at spool speed while we wait for a hand
-static void holdSpoolSpeed(void)
-{
-    // Keep the fan spinning at the start speed instead of stopping it.
-    if(fanState != FAN_HOLDING)
-    {
-        // fresh PID for when tracking starts again
-        resetBallHeightControl();
-        // now we're holding
-        fanState = FAN_HOLDING;
-    }
-    // ask for spool rpm, keep the duty for status
-    game.fanDuty = setFanTargetRPM(FAN_SPOOL_RPM);
-}
-
-// pick fan behavior based on game state, air and hand
-static void applyGameFan(void)
-{
-    // map hand to a ball height, only while playing
-    game.requestedBallMm = game.result == IN_PROGRESS ? handToBallDistanceMm(game.handDistance) : 0;
-    if(game.result != IN_PROGRESS || airRemaining == 0) stopHeightControl(); // Game over or out of air.
-    else if(game.requestedBallMm == 0) holdSpoolSpeed();                    // No hand: hold 4000 RPM.
-    // sync the duty we report with what the fan is doing
-    game.fanDuty = readFanDuty();
-}
-
-// kick the fan to spool rpm and start the 3-2-1 countdown
-void startSpoolUp(void)
-{
-    // clean PID before we start
-    resetBallHeightControl();
-    // we're spooling now
-    fanState = FAN_SPOOLING;
-    // note when spooling started for countdown/timeout
-    spoolStartTime = readTimer2();
-    // no good rpm reads yet
-    spoolReadyCount = 0;
-    // not at speed yet
-    atSpeed = 0;
-    // ask the fan for spool rpm
-    game.fanDuty = setFanTargetRPM(FAN_SPOOL_RPM);
-    startCountdownBeeps(); // Stops the welcome tune and beeps "3, 2, 1".
-}
-
-// Called for each tach reading while spooling.
-// The game starts when BOTH are true:
-//   - the "3, 2, 1" countdown is over (FAN_COUNTDOWN_US after START), and
-//   - the fan has reached 4000 RPM (so the ball is already in the air).
-static void checkSpoolUp(uint32_t rpm, uint32_t now)
-{
-    // still checking if the fan got up to speed
-    if(atSpeed == 0)
-    {
-        // count in-range rpm reads, ignore junk tach values
-        if(rpm >= FAN_SPOOL_READY_RPM && rpm <= FAN_TACH_MAX_VALID_RPM) spoolReadyCount++;
-        // one bad read resets the streak
-        else spoolReadyCount = 0;
-        // enough good reads in a row, call it at speed
-        if(spoolReadyCount >= FAN_SPOOL_READY_SAMPLES) atSpeed = 1;
-    }
-
-    // at speed and countdown done, let's go
-    if(atSpeed != 0 && now - spoolStartTime >= FAN_COUNTDOWN_US)
-    {
-        fanState = FAN_HOLDING;   // Keep 4000 RPM until height control takes over.
-        queEvent(FAN_SPOOLED, 0); // Game starts: air LEDs come on.
-    }
-    // never got up to speed in time, give up
-    else if(atSpeed == 0 && now - spoolStartTime >= FAN_SPOOL_TIMEOUT_US)
-    {
-        // shut the fan down
-        stopHeightControl();
-        // tell the state machine spool-up failed
-        queEvent(FAN_SPOOL_FAILED, 0);
-    }
-}
-
-// run height control on each new ball reading
-static void controlBallHeight(uint32_t mm, uint32_t now)
-{
-    // mm to cm, rounded
-    game.ballDistance = (mm + 5) / 10;
-    // nothing to do without a hand, air, or if the fan faulted
-    if(!game.requestedBallMm || !airRemaining || fanState == FAN_FAULT) return;
-    // not tracking yet, see if we can start
-    if(fanState == FAN_IDLE || fanState == FAN_HOLDING)
-    {
-        // ball too close to the top, wait for it to drop into range
-        if(mm < BALL_TOP_COMMAND_MM) return;
-        // Start height control right away; the height PID picks the first fan speed.
-        lastTach = lastValidBall = lastSafeBall = now;
-        // switch to tracking mode
-        fanState = FAN_TRACKING;
-    }
-    // any reading at all counts as a valid ball
-    if(mm) lastValidBall = now;
-    // ball below the top limit counts as safe
-    if(mm >= BALL_TOP_COMMAND_MM) lastSafeBall = now;
-    // lost the ball 300 ms or stuck near the top 40 ms, bail
-    if(now - lastValidBall >= 300000 || (mm && now - lastSafeBall >= 40000 && mm < BALL_TOP_COMMAND_MM))
-    {
-        // stop the fan, height control is off
-        stopHeightControl();
-        // done here
-        return;
-    }
-    // got rpm, so the tach is alive
-    if(game.fanRPM) lastTach = now;
-    // only steer the fan while tracking
-    if(fanState == FAN_TRACKING)
-    {
-        // no tach for 4 s, something is wrong
-        if(now - lastTach >= 4000000)
-        {
-            // stop the fan
-            stopHeightControl();
-            // and flag a fault so we don't restart
-            fanState = FAN_FAULT;
-        }
-        // ball in usable range, run the height PID
-        else if(mm >= BALL_TOP_COMMAND_MM)
-        {
-            // PID gives an rpm; also tell it if pwm is already maxed
-            uint32_t rpm = requestHeightRPM(game.requestedBallMm, mm, game.fanRPM, now,
-                                            readFanDuty() >= FAN_DUTY_SCALE);
-            // push the new rpm target to the fan
-            game.fanDuty = setFanTargetRPM(rpm);
-        }
-        // ball above the top limit, can't trust it
-        else
-        {
-            // tell the PID we skipped one, fan keeps running
-            skipBallHeightSample(now);
-        }
-    }
-}
-
-// read-only access to game status for other modules
-const struct GameStatus * readGameStatus(void)
-{
-    // hand back a pointer to our struct
-    return &game;
-}
-
-// reset everything to power-on state
+// reset game status and set the outputs for WELCOME
 void initServices(void)
 {
-    // zero the start press counter
     startPressCount = 0;
-    // clear all the game status fields
     game.handDistance = 0;
     game.ballDistance = 0;
-    game.requestedBallMm = 0;
+    game.requestedBallMm = 0;  // 0 means no height command
     game.pumpCount = 0;
+
     airRemaining = 0;
     game.airLevel = 0;
     game.elapsedSeconds = 0;
     game.fanDuty = 0;
+
     game.motorAtHome = 0;
-    game.motorAtEnd = 1; // Wait for the first motor sensor event before accepting start.
-    // no queue errors, rpm or motor fault yet
-    game.queueErrors = 0;
     game.fanRPM = 0;
     game.motorFault = 0;
-    // game hasn't started
     game.result = NOT_STARTED;
-    // set up the fan pwm/control
+
     initFanControl();
-    // make sure the fan is off
-    stopHeightControl();
-    // clock arm motor off
-    stopClockArm();
-    // all air LEDs off
-    writeAirLEDs(0);
-    // no target LED lit
-    showTarget(0);
-    startWelcomeTune(); // WELCOME phase sound.
+    stopHeightControl();       // fan off, height controller reset
+    stopClockArm();            // stop clock arm motion
+
+    writeAirLEDs(0);           // empty air display
+    showTarget(0);             // all target LEDs off
+    startWelcomeTune();        // play the welcome tune
 }
 
-// light one target LED (0 = none) and beep its number
-void showTarget(uint32_t number)
+// handle one event from the framework and call the matching controller or state machine
+// case with no action written in them shared with the first below it that has action
+void executeService(struct Event event)
 {
-    // During play, illuminate the selected target regardless of the ball position.
-    writeTargetLED(1, number == 1);
-    writeTargetLED(2, number == 2);
-    writeTargetLED(3, number == 3);
-    // only beep if a target is actually picked
-    if(number != 0)
+    if(game.result == IN_PROGRESS)                                                               // # IF a game is in progress
+        updateAir(readTimer2());                                                                 // subtract air used since the last update (also records elapsed game seconds)
+
+    // send event to the related state machine or do some action. service = router.
+    switch(event.type)
     {
-        startTargetBeeps(number); // Beep the LED number, then play the ball-height tone.
+        case LEVER_REACHED_MINIMUM:
+        case LEVER_REACHED_MAXIMUM:
+            runPumpStateMachine(event);                                                          // pass the lever endpoint to the pump state machine
+            break;
+
+        case HAND_PRESENT:
+        case HAND_CHANGED:
+        case HAND_REMOVED:
+            game.handDistance = event.value;                                                     // hand distance in cm, 0 when absent
+            runGameStateMachine(event);
+            break;
+
+        case BALL_SAMPLE_READY:
+        case REPOSITION_TIMEOUT:
+        case HOLDING_TIMEOUT:
+            runCycleStateMachine(event);                                                         // check the target or advance the round timer state
+            break;
+
+        case BALL_HEIGHT_READY:
+            if(readTimer2() - event.time <= 2 * HEIGHT_SAMPLE_US)                                // # IF the ball sample is at most two sampling periods old
+                controlBallHeight(event.value, event.time);                                      // use the sample distance and its timestamp
+            else
+                skipBallHeightSample(readTimer2());                                              // skip stale distance and keep the fan command
+            break;
+
+        case FAN_RPM_READY:
+            game.fanRPM = event.value;                                                           // save measured fan RPM
+            if(fanState == FAN_SPOOLING || fanState == FAN_HOLDING || fanState == FAN_TRACKING)  // # IF the fan is under speed control
+                game.fanDuty = updateFanRPM(game.fanRPM);                                        // adjust PWM using tach feedback
+
+            if(fanState == FAN_SPOOLING)                                                         // # IF the fan is spinning up
+                checkSpoolUp(game.fanRPM, event.time);                                           // check speed and countdown before starting play
+            break;
+
+        case FAN_SPOOLED:
+        case FAN_SPOOL_FAILED:
+            runGameStateMachine(event);                                                          // let the game handle startup success or failure
+            break;
+
+        case MOTOR_CONTROL_TICK:
+            if(readGameState() != WELCOME && !updateClockArm(readTimer2()))                      // # IF the active clock arm update reports a fault
+                queEvent(MOTOR_FAULT, 0);                                                        // report the motor fault to the game
+            break;
+
+        case MOTOR_FAULT:
+            game.motorFault = 1;                                                                 // save the fault for status
+            runGameStateMachine(event);
+            break;
+
+        case MOTOR_HOME_CHANGED:
+            game.motorAtHome = event.value;                                                      // 1 when the START sensor is blocked
+            runGameStateMachine(event);
+            break;
+
+        case MOTOR_END_CHANGED:
+            runGameStateMachine(event);
+            break;
+
+        case START_BUTTON_PRESSED:
+            startPressCount++;                                                                   // count presses for the serial display
+            runGameStateMachine(event);
+            break;
+
+        case ROUND_PASSED:
+        case ROUND_FAILED:
+        case PUMP_COMPLETE:
+        case GAME_TIMEOUT:
+        case STOP_REQUESTED:
+            runGameStateMachine(event);                                                          // pass the round result, pump stroke or stop request to the game
+            break;
+
+        case STATUS_TIMEOUT:
+            printGameStatus();
+            break;
+
+        case HELP_REQUESTED:
+            printGameInstruction();
+            break;
+
+        case QUEUE_OVERFLOW:
+            runGameStateMachine(event);                                                          // let the game handle the lost event sequence
+            break;
+
+        case NO_EVENT:
+        default:
+            break;
     }
 }
 
-// send the clock arm back home
+// subtract air used by the fan and update elapsed game time
+static void updateAir(uint32_t now)
+{
+    uint64_t used = (uint64_t)readFanDuty() * (now - lastAirTime);           // applied PWM duty × elapsed us
+    lastAirTime = now;                                                       // start the next air interval here
+    game.elapsedSeconds = (now - gameStartTime) / 1000000;                   // whole seconds since play started
+
+    if(used == 0 || airRemaining == 0) return;                               // # IF no air was used or the tank is empty, skip subtraction
+
+    uint32_t previousLEDs = airLEDCount();                                   // save the lit LED count before charging air
+
+    if(used >= airRemaining)                                                 // # IF this interval used all remaining air
+    {
+        airRemaining = 0;
+        game.airLevel = 0;
+        stopHeightControl();                                                 // stop the fan when the tank runs dry
+    }
+    else
+    {
+        airRemaining -= used;                                                // charge this interval to the tank
+        while(airRemaining <= (game.airLevel - 1) * AIR_BUDGET_PER_PERCENT)  // lower the displayed percent as each threshold is crossed
+            game.airLevel--;
+    }
+
+    if(airLEDCount() != previousLEDs) writeAirLEDs(airLEDCount());           // # IF the lit count changed, update the air LEDs
+}
+
+// count a pump stroke and refill one LED of air after enough strokes
+void addAir(void)
+{
+    game.pumpCount = game.pumpCount + 1;                                    // count one completed stroke
+
+    if(game.pumpCount >= PUMPS_PER_AIR_LED)                                 // # IF enough strokes have filled one LED of air
+    {
+        game.pumpCount = 0;                                                 // start counting toward the next LED
+        airRemaining += AIR_PER_LED * AIR_BUDGET_PER_PERCENT;               // refill the PWM-time budget
+
+        if(airRemaining > AIR_FULL_BUDGET) airRemaining = AIR_FULL_BUDGET;  // # IF the refill exceeds tank capacity, cap it at full
+
+        game.airLevel = game.airLevel + AIR_PER_LED;
+
+        if(game.airLevel > AIR_MAXIMUM)                                     // # IF the displayed percentage exceeds full
+        {
+            game.airLevel = AIR_MAXIMUM;                                    // show a full tank
+        }
+
+        writeAirLEDs(airLEDCount());                                        // light the refilled air LEDs
+        applyGameFan();                                                     // allow fan control to resume with air available
+    }
+}
+
+// convert air remaining in percent to the number of lit LEDs
+static uint32_t airLEDCount(void)
+{
+    return (game.airLevel + AIR_PER_LED - 1) / AIR_PER_LED;  // round up so any air left lights at least one LED
+}
+
+// update the ball height command from the hand distance
+void updateFan(uint32_t handDistance)
+{
+    game.handDistance = handDistance;  // save hand distance in cm
+    applyGameFan();                    // recalculate the ball height command
+}
+
+// set the ball height from the hand position and check whether the fan can run
+static void applyGameFan(void)
+{
+    game.requestedBallMm = game.result == IN_PROGRESS ? handToBallDistanceMm(game.handDistance) : 0;  // hand distance to ball distance in mm, 0 outside play
+
+    if(game.result != IN_PROGRESS || airRemaining == 0) stopHeightControl();                          // # IF game ended or tank is empty, stop the fan
+    else if(game.requestedBallMm == 0) holdSpoolSpeed();                                              // # IF there is no hand command, hold spool RPM
+
+    game.fanDuty = readFanDuty();                                                                     // save actual duty for status
+}
+
+// adjust fan RPM to move the ball to the height set by the hand
+static void controlBallHeight(uint32_t mm, uint32_t now)
+{
+    game.ballDistance = (mm + 5) / 10;                                                                    // round measured distance to cm for serial status
+
+    if(!game.requestedBallMm || !airRemaining || fanState == FAN_FAULT) return;                           // # IF no height command, no air or fan fault, skip this reading
+
+    if(fanState == FAN_IDLE || fanState == FAN_HOLDING)                                                   // # IF starting height control from idle or fixed RPM
+    {
+        if(mm < BALL_TOP_COMMAND_MM) return;                                                              // # IF distance is zero or too close to the sensor, wait
+
+        lastTach = lastValidBall = lastSafeBall = now;                                                    // start the RPM and distance timeouts here
+        fanState = FAN_TRACKING;                                                                          // let ball height set fan RPM
+    }
+
+    if(mm) lastValidBall = now;                                                                           // # IF distance is valid, save its sample time
+
+    if(mm >= BALL_TOP_COMMAND_MM) lastSafeBall = now;                                                     // # IF the ball is at or below the upper height limit, save the time
+
+    if(now - lastValidBall >= 300000 || (mm && now - lastSafeBall >= 40000 && mm < BALL_TOP_COMMAND_MM))  // # IF ball missing for 300 ms or above the upper limit for 40 ms
+    {
+        stopHeightControl();                                                                              // turn off the fan and reset height control
+        return;                                                                                           // skip the RPM update for this reading
+    }
+
+    if(game.fanRPM) lastTach = now;                                                                       // # IF the stored RPM is nonzero, refresh the tach time
+
+    if(fanState == FAN_TRACKING)                                                                          // # IF the fan is tracking ball height
+    {
+        if(now - lastTach >= 4000000)                                                                     // # IF no nonzero RPM for 4 s
+        {
+            stopHeightControl();                                                                          // turn off the fan
+            fanState = FAN_FAULT;                                                                         // flag the tach fault
+        }
+        else if(mm >= BALL_TOP_COMMAND_MM)                                                                // # IF ball distance is within the control range
+        {
+            uint32_t rpm = requestHeightRPM(game.requestedBallMm, mm, game.fanRPM, now,                   // calculate RPM from commanded and measured distance
+                                            readFanDuty() >= FAN_DUTY_SCALE);                             // tell the controller when PWM is already at full duty
+            game.fanDuty = setFanTargetRPM(rpm);                                                          // send the new speed to the fan controller
+        }
+        else
+        {
+            skipBallHeightSample(now);                                                                    // skip this distance and keep the previous speed command
+        }
+    }
+}
+
+// spin up the fan and start the countdown beeps
+void startSpoolUp(void)
+{
+    resetBallHeightControl();                       // clear height error before startup
+    fanState = FAN_SPOOLING;
+
+    spoolStartTime = readTimer2();                  // start countdown and timeout from this time
+    spoolReadyCount = 0;                            // start a new RPM confirmation count
+    atSpeed = 0;                                    // wait for speed confirmation
+
+    game.fanDuty = setFanTargetRPM(FAN_SPOOL_RPM);  // request startup RPM
+    startCountdownBeeps();                          // start the audible countdown
+}
+
+// check whether the fan reached speed and the countdown finished
+static void checkSpoolUp(uint32_t rpm, uint32_t now)
+{
+    if(atSpeed == 0)                                                                         // # IF startup speed has yet to be confirmed
+    {
+        if(rpm >= FAN_SPOOL_READY_RPM && rpm <= FAN_TACH_MAX_VALID_RPM) spoolReadyCount++;  // # IF tach RPM is in the ready range, count this reading
+        else spoolReadyCount = 0;                                                           // restart the count after a missed reading
+
+        if(spoolReadyCount >= FAN_SPOOL_READY_SAMPLES) atSpeed = 1;                         // # IF 3 readings in a row meet the speed threshold, mark ready
+    }
+
+    if(atSpeed != 0 && now - spoolStartTime >= FAN_COUNTDOWN_US)                            // # IF speed is confirmed and the countdown is over
+    {
+        fanState = FAN_HOLDING;                                                             // keep spool RPM until a hand command arrives
+        queEvent(FAN_SPOOLED, 0);                                                           // signal that play can start
+    }
+    else if(atSpeed == 0 && now - spoolStartTime >= FAN_SPOOL_TIMEOUT_US)                   // # IF the fan missed the startup speed deadline
+    {
+        stopHeightControl();                                                                // turn off fan PWM
+        queEvent(FAN_SPOOL_FAILED, 0);                                                      // report startup failure to the game
+    }
+}
+
+// hold the fan at spool speed until height control takes over
+static void holdSpoolSpeed(void)
+{
+    if(fanState != FAN_HOLDING)                     // # IF entering spool-speed hold
+    {
+        resetBallHeightControl();                   // clear height error from the last target
+        fanState = FAN_HOLDING;                     // hold a fixed RPM
+    }
+
+    game.fanDuty = setFanTargetRPM(FAN_SPOOL_RPM);  // set spool RPM and save the applied duty
+}
+
+// turn off fan PWM and reset the ball height controller
+static void stopHeightControl(void)
+{
+    game.fanDuty = setFanTargetRPM(0);  // zero RPM turns off PWM
+    fanState = FAN_IDLE;
+    resetBallHeightControl();           // discard the previous height correction
+}
+
+// move the clock arm back to its start sensor
 void startHoming(void)
 {
-    // grab fresh sensor readings first
-    refreshSensors();
-    // clear any old motor fault
+    refreshSensors();            // request fresh clock and input readings
     game.motorFault = 0;
-    // start the homing move
-    homeClockArm(readTimer2());
+    homeClockArm(readTimer2());  // start the return move
 }
 
-// set up a fresh game once the fan is spooled
+// fill the air tank and start the clock arm for a new game
 void startGame(uint32_t now)
 {
-    // grab a steady hand reading to start from
-    game.handDistance = readQualifiedHandDistance();
-    // no pumps yet
+    game.handDistance = readQualifiedHandDistance();                     // start with the confirmed hand distance in cm
     game.pumpCount = 0;
-    // starting air percentage
     game.airLevel = AIR_AT_START;
-    // air budget matching that percentage
-    airRemaining = AIR_AT_START * AIR_BUDGET_PER_PERCENT;
-    // remember when the game started
+    airRemaining = AIR_AT_START * AIR_BUDGET_PER_PERCENT;                // convert starting air percent to a PWM-time budget
+
     gameStartTime = now;
-    // air usage starts counting now
-    lastAirTime = gameStartTime;
-    // show starting air on the LEDs
-    writeAirLEDs(airLEDCount());
-    // clear any old motor fault
+    lastAirTime = gameStartTime;                                         // start charging air when play begins
+    writeAirLEDs(airLEDCount());                                         // show the starting air level
+
     game.motorFault = 0;
-    // start the clock arm sweep
-    startClockArm(now);
-    // timer starts at 0
+    startClockArm(now);                                                  // start the timed arm sweep
     game.elapsedSeconds = 0;
-    // game is live
     game.result = IN_PROGRESS;
-    resetBallHeightControl(); // Fan keeps spinning at 4000 RPM; height control starts from there.
-    // grab an initial ball height in cm
-    game.ballDistance = calculateBallDistanceMm(readBallSensor()) / 10;
-    // refresh the sensors
+
+    resetBallHeightControl();                                            // clear height error for this game
+    game.ballDistance = calculateBallDistanceMm(readBallSensor()) / 10;  // initial ball distance in cm
     refreshSensors();
-    // let the fan logic pick up from here
-    applyGameFan();
+    applyGameFan();                                                      // apply the hand command and air level
 }
 
-// end the game and clean up
+// light the target LED and play its beep pattern, 0 turns all targets off
+void showTarget(uint32_t number)
+{
+    writeTargetLED(1, number == 1);  // top LED
+    writeTargetLED(2, number == 2);  // middle LED
+    writeTargetLED(3, number == 3);  // bottom LED
+
+    if(number != 0)                  // # IF a target LED was selected
+    {
+        startTargetBeeps(number);    // top = 3 beeps, middle = 2, bottom = 1
+    }
+}
+
+// save the result, stop the fan and clock arm, and turn off the LEDs
 void stopGame(enum GameResult result)
 {
-    // refresh sensors one last time
-    refreshSensors();
-    // clear pumps and air
+    refreshSensors();                         // request fresh sensor readings for the next state
     game.pumpCount = 0;
     airRemaining = 0;
     game.airLevel = 0;
-    // save how it ended
+
     game.result = result;
-    // game's not in progress anymore so this stops the fan
-    applyGameFan();
-    // park the clock arm
-    stopClockArm();
-    // air LEDs off
+    applyGameFan();                           // turn off the fan for the saved end result
+    stopClockArm();                           // stop the arm at its current position
     writeAirLEDs(0);
-    // target LEDs off
     showTarget(0);
-    // End-of-game sound: win or lose tune (each then returns to the welcome tune).
-    if(result == WON) startWinTune();
-    // lost, play the lose tune
-    else if(result == LOST) startLoseTune();
-    else startWelcomeTune(); // Stopped or error: straight back to the welcome tune.
+
+    if(result == WON) startWinTune();         // # IF won, play the win tune
+    else if(result == LOST) startLoseTune();  // # IF lost, play the lose tune
+    else startWelcomeTune();                  // return to the welcome tune after a stop or error
 }
 
-// one lever pump; enough of them buys more air
-void addAir(void)
+// read the current game status
+const struct GameStatus * readGameStatus(void)
 {
-    // count this pump
-    game.pumpCount = game.pumpCount + 1;
-    // enough pumps for another LED's worth
-    if(game.pumpCount >= PUMPS_PER_AIR_LED)
+    return &game;
+}
+
+
+
+
+////////////// FOR DEBUG AND TRACKING ////////////////////////////
+
+
+
+
+// print the round, sensor readings and outputs over serial
+void printGameStatus(void)
+{
+    const struct TargetStatus * target;
+
+    if(beginSerialMessage() == 0)                                                                       // # IF the serial buffer is busy
     {
-        // reset pump count
-        game.pumpCount = 0;
-        // add air budget
-        airRemaining += AIR_PER_LED * AIR_BUDGET_PER_PERCENT;
-        // cap at a full tank
-        if(airRemaining > AIR_FULL_BUDGET) airRemaining = AIR_FULL_BUDGET;
-        // bump the displayed air percent too
-        game.airLevel = game.airLevel + AIR_PER_LED;
-        // don't go over max
-        if(game.airLevel > AIR_MAXIMUM)
+        return;                                                                                         // skip this status report
+    }
+
+    target = readTargetCurrent();                                                                       // read the current target and round score
+
+    if(readGameState() == PLAYING)                                                                      // # IF the game is playing
+    {
+        writeSerialText("Round: ");
+        writeSerialNumber(target->roundNumber);
+        writeSerialText("/");
+        writeSerialNumber(TARGET_ROUND_COUNT);
+
+        if(readCycleState() == REPOSITIONING)                                                           // # IF the ball is in the reposition period
         {
-            // clamp it
-            game.airLevel = AIR_MAXIMUM;
+            writeSerialText(" REPOSITION");
         }
-        // update the air LEDs
-        writeAirLEDs(airLEDCount());
-        // recheck the fan, might restart if we had run out
-        applyGameFan();
+        else
+        {
+            writeSerialText(" HOLD");
+        }
+
+        writeSerialText(" | targetLED_");
+        writeSerialNumber(target->activeLED);
+        writeSerialText(": ");
+        writeSerialNumber(target->distance);
+        writeSerialText(" cm | Ball: ");
+
+        if(game.ballDistance == 0)                                                                      // # IF the ball distance is unavailable
+        {
+            writeSerialText("out of range");
+        }
+        else
+        {
+            writeSerialNumber(game.ballDistance);
+            writeSerialText(" cm");
+        }
+
+        writeSerialText(" | In range: ");
+        writeSerialNumber(target->timeInRange / 1000);                                                  // time held in range, in ms
+        writeSerialText("/");
+        writeSerialNumber(TARGET_REQUIRED_TIME_US / 1000);                                              // required hold time, in ms
+        writeSerialText(" ms");
     }
-}
-
-// new hand reading, update the fan
-void updateFan(uint32_t handDistance)
-{
-    // store the hand distance
-    game.handDistance = handDistance;
-    // re-run fan logic
-    applyGameFan();
-}
-
-// burn air based on fan duty and update the clock
-static void updateAir(uint32_t now)
-{
-    // Charge the PWM that was actually applied during the preceding interval.
-    uint64_t used = (uint64_t)readFanDuty() * (now - lastAirTime);
-    // move the air timestamp forward
-    lastAirTime = now;
-    // elapsed whole seconds
-    game.elapsedSeconds = (now - gameStartTime) / 1000000;
-    // nothing used or already empty, done
-    if(used == 0 || airRemaining == 0) return;
-
-    // remember LED count so we only redraw on change
-    uint32_t previousLEDs = airLEDCount();
-    // used up everything that was left
-    if(used >= airRemaining)
-    {
-        // tank empty
-        airRemaining = 0;
-        game.airLevel = 0;
-        // out of air, stop the fan
-        stopHeightControl();
-    }
-    // still some air left
     else
     {
-        // subtract what we used
-        airRemaining -= used;
-        // drop air percent until it matches what's left
-        while(airRemaining <= (game.airLevel - 1) * AIR_BUDGET_PER_PERCENT)
-            // one percent down
-            game.airLevel--;
-    }
-    // redraw LEDs only if the count changed
-    if(airLEDCount() != previousLEDs) writeAirLEDs(airLEDCount());
-}
+        printGameResult();
+        writeSerialText(" | Ball: ");
+        uint32_t ballMm = calculateBallDistanceMm(readFilteredBallSensor());
+        if(ballMm) printDistanceCm(ballMm);                                                             // # IF the filtered ball distance is valid, print it in cm
+        else writeSerialText("out of range");
 
-// print the how-to-play text over serial
-void printGameInstruction(void)
-{
-    // serial still busy, skip this one
-    if(beginSerialMessage() == 0)
+        if(readGameState() == SPOOLING)                                                                 // # IF the fan is spinning up
+            writeSerialText(" | SPOOLING fan to 4000 RPM");
+        else if(readGameState() == HOMING)                                                              // # IF the clock arm is returning to START
+            writeSerialText(" | HOMING");
+        else if(readStartButton())                                                                      // # IF the start button is pressed
+            writeSerialText(" | PF15=0 (pressed)");
+        else
+            writeSerialText(" | PF15=1 (released)");
+
+        if(readGameState() == WELCOME && !game.motorAtHome) writeSerialText(" | Press START to home");  // # IF waiting away from START, show the homing prompt
+    }
+
+    if(game.result == IN_PROGRESS || game.result == WON || game.result == LOST)                         // # IF playing or finished with a score
     {
-        // try again later
-        return;
+        writeSerialText(" | Captures: ");
+        writeSerialNumber(target->roundsPassed);
+        writeSerialText("/");
+        writeSerialNumber(TARGET_ROUND_COUNT);
     }
-    // title and controls
-    writeSerialText("Air Levitation Tower\r\n");
-    writeSerialText("Press the external button at HOME to play, or away from HOME to return. Serial: p=pump, t=stop clock arm, x=stop, ?=help\r\n");
-    // how many pumps per air LED
-    writeSerialText("Full strokes per +");
-    writeSerialNumber(AIR_PER_LED);
-    writeSerialText("% air: ");
+
+    if(game.motorFault) writeSerialText(" | Clock arm fault");                                          // # IF the clock arm reported a fault, show it
+
+    writeSerialText(" | START presses=");
+    writeSerialNumber(startPressCount);
+    writeSerialText(" | Hand: ");
+
+    if(game.handDistance == 0)                                                                          // # IF the hand is out of range
+    {
+        writeSerialText("out of range");
+    }
+    else
+    {
+        writeSerialNumber(game.handDistance);
+        writeSerialText(" cm");
+    }
+
+    if(readGameState() == PLAYING)                                                                      // # IF playing, show height and RPM commands
+    {
+        writeSerialText(" | Ball request: ");
+        if(game.requestedBallMm) printDistanceCm(game.requestedBallMm);                                 // # IF a height was requested, print it in cm
+        else writeSerialText("off");
+
+        writeSerialText(" | Fan request: ");
+        writeSerialNumber(readFanTargetRPM());
+        writeSerialText(" RPM");
+
+        if(fanState == FAN_FAULT) writeSerialText(" (tach timeout)");                                   // # IF tach feedback timed out, show the fan fault
+    }
+
+    writeSerialText(" | Pump: ");
+    writeSerialNumber(game.pumpCount);
+    writeSerialText("/");
     writeSerialNumber(PUMPS_PER_AIR_LED);
-    // number of rounds and restart hint
-    writeSerialText(". Rounds: ");
-    writeSerialNumber(TARGET_ROUND_COUNT);
-    writeSerialText(". Release and press START for a new game.\r\n");
+    writeSerialText(" | Time: ");
+    writeSerialNumber(game.elapsedSeconds);
+    writeSerialText(" s | Air: ");
+    writeSerialNumber(game.airLevel);
+    writeSerialText("% | LEDs: ");
+    writeSerialNumber(airLEDCount());
+    writeSerialText("/");
+    writeSerialNumber(AIR_LED_COUNT);
+    writeSerialText(" | PWM: ");
+    writeSerialNumber(game.fanDuty / 10);                                                               // duty scale 0–1000 to percent
+    writeSerialText("% | RPM: ");
+
+    if(FAN_TACH_CONNECTED != 0)                                                                         // # IF tach feedback is configured
+    {
+        writeSerialNumber(game.fanRPM);
+    }
+    else
+    {
+        writeSerialText("not connected");
+    }
+
+    writeSerialText("\r\n");
 }
 
-// print the game result as text
+// print the result saved at the end of the game
 static void printGameResult(void)
 {
-    // pick the word for the current result
     switch(game.result)
     {
-        // won/lost/stopped/queue error each get their label
         case WON:
             writeSerialText("WON");
             break;
@@ -433,339 +570,38 @@ static void printGameResult(void)
         case EVENT_QUEUE_ERROR:
             writeSerialText("QUEUE ERROR");
             break;
-        // anything else means we're at welcome
         default:
             writeSerialText("WELCOME");
             break;
     }
 }
 
-// print mm as cm with one decimal
+// print a distance in cm with one decimal place
 static void printDistanceCm(uint32_t distanceMm)
 {
-    // whole cm
-    writeSerialNumber(distanceMm / 10);
-    // decimal point and tenths
+    writeSerialNumber(distanceMm / 10);  // whole cm
     writeSerialText(".");
-    writeSerialNumber(distanceMm % 10);
-    // unit
+    writeSerialNumber(distanceMm % 10);  // tenths of a cm
     writeSerialText(" cm");
 }
 
-// big one-line status dump over serial
-void printGameStatus(void)
+// print the controls and game settings over serial
+void printGameInstruction(void)
 {
-    // current round info
-    const struct TargetStatus * target;
+    if(beginSerialMessage() == 0)  // # IF the serial buffer is busy
+    {
+        return;                    // skip this instruction message
+    }
 
-    // skip if serial is still busy
-    if(beginSerialMessage() == 0)
-    {
-        return; // Keep servicing the game if a previous message is still pending.
-    }
-    // grab the current round/target
-    target = readTargetCurrent();
-    // mid-game: print round and ball info
-    if(readGameState() == PLAYING)
-    {
-        // round x/total
-        writeSerialText("Round: ");
-        writeSerialNumber(target->roundNumber);
-        writeSerialText("/");
-        writeSerialNumber(TARGET_ROUND_COUNT);
-        // say whether we're repositioning or holding
-        if(readCycleState() == REPOSITIONING)
-        {
-            // ball moving to the new target
-            writeSerialText(" REPOSITION");
-        }
-        else
-        {
-            // ball should be sitting on target
-            writeSerialText(" HOLD");
-        }
-        // which target LED and its height
-        writeSerialText(" | targetLED_");
-        writeSerialNumber(target->activeLED);
-        writeSerialText(": ");
-        writeSerialNumber(target->distance);
-        writeSerialText(" cm | Ball: ");
-        // no ball reading
-        if(game.ballDistance == 0)
-        {
-            writeSerialText("out of range");
-        }
-        else
-        {
-            // ball height in cm
-            writeSerialNumber(game.ballDistance);
-            writeSerialText(" cm");
-        }
-        // time in range vs required, in ms
-        writeSerialText(" | In range: ");
-        writeSerialNumber(target->timeInRange / 1000);
-        writeSerialText("/");
-        writeSerialNumber(TARGET_REQUIRED_TIME_US / 1000);
-        writeSerialText(" ms");
-    }
-    // not playing: show result and ball height
-    else
-    {
-        // result label
-        printGameResult();
-        // ball label
-        writeSerialText(" | Ball: ");
-        // filtered ball distance in mm
-        uint32_t ballMm = calculateBallDistanceMm(readFilteredBallSensor());
-        // print it if we got a reading
-        if(ballMm) printDistanceCm(ballMm);
-        // else say no ball
-        else writeSerialText("out of range");
-        // add what phase we're in
-        if(readGameState() == SPOOLING)
-            writeSerialText(" | SPOOLING fan to 4000 RPM");
-        // homing the clock arm
-        else if(readGameState() == HOMING)
-            writeSerialText(" | HOMING");
-        // otherwise show the start button state
-        else if(readStartButton())
-            writeSerialText(" | PF15=0 (pressed)");
-        // not pressed
-        else
-            writeSerialText(" | PF15=1 (released)");
-        // remind them to press start to home the arm
-        if(readGameState() == WELCOME && !game.motorAtHome) writeSerialText(" | Press START to home");
-    }
-    // show captures once a game has run
-    if(game.result == IN_PROGRESS || game.result == WON || game.result == LOST)
-    {
-        // rounds passed / total
-        writeSerialText(" | Captures: ");
-        writeSerialNumber(target->roundsPassed);
-        writeSerialText("/");
-        writeSerialNumber(TARGET_ROUND_COUNT);
-    }
-    // flag a clock arm fault
-    if(game.motorFault) writeSerialText(" | Clock arm fault");
-    // start press count
-    writeSerialText(" | START presses=");
-    writeSerialNumber(startPressCount);
-    // hand distance label
-    writeSerialText(" | Hand: ");
-    // no hand seen
-    if(game.handDistance == 0)
-    {
-        writeSerialText("out of range");
-    }
-    else
-    {
-        // hand distance in cm
-        writeSerialNumber(game.handDistance);
-        writeSerialText(" cm");
-    }
-    // while playing, show what we're asking the ball and fan to do
-    if(readGameState() == PLAYING)
-    {
-        // ball height request
-        writeSerialText(" | Ball request: ");
-        // print it, or off if no hand
-        if(game.requestedBallMm) printDistanceCm(game.requestedBallMm);
-        else writeSerialText("off");
-        // fan rpm target
-        writeSerialText(" | Fan request: ");
-        writeSerialNumber(readFanTargetRPM());
-        writeSerialText(" RPM");
-        // note if the tach timed out
-        if(fanState == FAN_FAULT) writeSerialText(" (tach timeout)");
-    }
-// extra raw sensor dump when debugging
-#if PRINT_SENSOR_DEBUG
-    // raw adc values
-    writeSerialText(" | ADC hand=");
-    writeSerialNumber(readHandSensor());
-    writeSerialText(" ball=");
-    writeSerialNumber(readBallSensor());
-    writeSerialText(" filtered=");
-    writeSerialNumber(readFilteredBallSensor());
-    writeSerialText(" lever=");
-    writeSerialNumber(readLeverSensor());
-    // clock arm limit switches
-    writeSerialText(" | Clock START=");
-    writeSerialNumber(game.motorAtHome);
-    writeSerialText(" END=");
-    writeSerialNumber(game.motorAtEnd);
-#endif
-    // pump progress
-    writeSerialText(" | Pump: ");
-    writeSerialNumber(game.pumpCount);
-    writeSerialText("/");
+    writeSerialText("Air Levitation Tower\r\n");
+    writeSerialText("Press the external button at HOME to play, or away from HOME to return. Serial: p=pump, t=stop clock arm, x=stop, ?=help\r\n");
+
+    writeSerialText("Full strokes per +");
+    writeSerialNumber(AIR_PER_LED);
+    writeSerialText("% air: ");
     writeSerialNumber(PUMPS_PER_AIR_LED);
-    // elapsed time
-    writeSerialText(" | Time: ");
-    writeSerialNumber(game.elapsedSeconds);
-    // air percent
-    writeSerialText(" s | Air: ");
-    writeSerialNumber(game.airLevel);
-    // air LEDs lit / total
-    writeSerialText("% | LEDs: ");
-    writeSerialNumber(airLEDCount());
-    writeSerialText("/");
-    writeSerialNumber(AIR_LED_COUNT);
-    // fan pwm as a percent
-    writeSerialText(" | PWM: ");
-    writeSerialNumber(game.fanDuty / 10);
-    // rpm label
-    writeSerialText("% | RPM: ");
-    // only print rpm if the tach is wired
-    if(FAN_TACH_CONNECTED != 0)
-    {
-        // actual rpm
-        writeSerialNumber(game.fanRPM);
-    }
-    else
-    {
-        // no tach hooked up
-        writeSerialText("not connected");
-    }
-    // end of line
-    writeSerialText("\r\n");
-}
 
-
-// main event dispatcher, routes each event to its handler
-void executeService(struct Event event)
-{
-    // charge air usage first if a game is running
-    if(game.result == IN_PROGRESS) updateAir(readTimer2());
-    // route by event type
-    switch(event.type)
-    {
-        // lever hit an end, feed the pump state machine
-        case LEVER_REACHED_MINIMUM:
-        case LEVER_REACHED_MAXIMUM:
-            // handle the pump stroke
-            runPumpStateMachine(event);
-            break;
-
-        // hand events: store distance, pass to game logic
-        case HAND_PRESENT:
-        case HAND_CHANGED:
-        case HAND_REMOVED:
-            // save the new hand distance
-            game.handDistance = event.value;
-            // let the game state machine react
-            runGameStateMachine(event);
-            break;
-
-        // ball sample and round timers go to the cycle machine
-        case BALL_SAMPLE_READY:
-        case REPOSITION_TIMEOUT:
-        case HOLDING_TIMEOUT:
-            // run the round logic
-            runCycleStateMachine(event);
-            break;
-
-        // new ball height for the height PID
-        case BALL_HEIGHT_READY:
-            // only use it if it's fresh (within two samples)
-            if(readTimer2() - event.time <= 2 * HEIGHT_SAMPLE_US)
-                // run height control
-                controlBallHeight(event.value, event.time);
-            else
-                skipBallHeightSample(readTimer2()); // Too old to use: skip it, keep the fan running.
-            break;
-
-        // new tach reading
-        case FAN_RPM_READY:
-            // store it
-            game.fanRPM = event.value;
-            // fan is supposed to be running, so run the rpm loop
-            if(fanState == FAN_SPOOLING || fanState == FAN_HOLDING || fanState == FAN_TRACKING)
-                // update fan duty from the measured rpm
-                game.fanDuty = updateFanRPM(game.fanRPM);
-            // still spooling? check if we're ready
-            if(fanState == FAN_SPOOLING)
-                // see if the game can start
-                checkSpoolUp(game.fanRPM, event.time);
-            break;
-
-        // spool result goes to the game state machine
-        case FAN_SPOOLED:
-        case FAN_SPOOL_FAILED:
-            // pass it along
-            runGameStateMachine(event);
-            break;
-
-        // periodic motor update
-        case MOTOR_CONTROL_TICK:
-            // if the arm stalls outside welcome, flag a fault
-            if(readGameState() != WELCOME && !updateClockArm(readTimer2()))
-                // queue the fault event
-                queEvent(MOTOR_FAULT, 0);
-            break;
-        // clock arm failed
-        case MOTOR_FAULT:
-            // remember the fault
-            game.motorFault = 1;
-            // let the game handle it
-            runGameStateMachine(event);
-            break;
-        // home switch changed
-        case MOTOR_HOME_CHANGED:
-            // store home switch state
-            game.motorAtHome = event.value;
-            // let the game handle it
-            runGameStateMachine(event);
-            break;
-
-        // end switch changed
-        case MOTOR_END_CHANGED:
-            // store end switch state
-            game.motorAtEnd = event.value;
-            // let the game handle it
-            runGameStateMachine(event);
-            break;
-
-        // start pressed
-        case START_BUTTON_PRESSED:
-            // count it
-            startPressCount++;
-            // let the game handle it
-            runGameStateMachine(event);
-            break;
-        // round/pump/timeout/stop events all go to game logic
-        case ROUND_PASSED:
-        case ROUND_FAILED:
-        case PUMP_COMPLETE:
-        case GAME_TIMEOUT:
-        case STOP_REQUESTED:
-            // pass it along
-            runGameStateMachine(event);
-            break;
-
-        // time to print status
-        case STATUS_TIMEOUT:
-            // dump it
-            printGameStatus();
-            break;
-
-        // user asked for help
-        case HELP_REQUESTED:
-            // print help
-            printGameInstruction();
-            break;
-
-        // event queue overflowed
-        case QUEUE_OVERFLOW:
-            // count the error
-            game.queueErrors = game.queueErrors + 1;
-            // let the game handle it
-            runGameStateMachine(event);
-            break;
-
-        // nothing to do
-        case NO_EVENT:
-        default:
-            break;
-    }
+    writeSerialText(". Rounds: ");
+    writeSerialNumber(TARGET_ROUND_COUNT);
+    writeSerialText(". Release and press START for a new game.\r\n");
 }

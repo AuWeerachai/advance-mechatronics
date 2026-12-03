@@ -1,7 +1,7 @@
+#include "game_events.h"
+
 #ifndef GAME_SERVICES_H
 #define GAME_SERVICES_H
-
-#include "game_events.h"
 
 enum GameResult
 {
@@ -23,24 +23,25 @@ struct GameStatus
     uint32_t elapsedSeconds;
     uint32_t fanDuty;
     uint32_t motorAtHome;
-    uint32_t motorAtEnd;
-    uint32_t queueErrors;
     uint32_t fanRPM;
     enum GameResult result;
     uint32_t motorFault;
 };
 
 void initServices(void);
-void showTarget(uint32_t number);
 void executeService(struct Event event);
-void startSpoolUp(void);
-void startGame(uint32_t now);
-void startHoming(void);
-void stopGame(enum GameResult result);
+
 void addAir(void);
 void updateFan(uint32_t handDistance);
+
+void startSpoolUp(void);
+void startHoming(void);
+void startGame(uint32_t now);
+void showTarget(uint32_t number);
+void stopGame(enum GameResult result);
+
+const struct GameStatus * readGameStatus(void);
 void printGameStatus(void);
 void printGameInstruction(void);
-const struct GameStatus * readGameStatus(void);
 
 #endif

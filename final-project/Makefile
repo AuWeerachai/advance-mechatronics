@@ -24,7 +24,7 @@ C_SOURCES = src/main.c \
 			src/sensors.c \
 			src/ball_calibration.c \
 			src/ball_height_control.c \
-			src/motor_position.c \
+			src/clock_control.c \
 			src/motor.c \
 			src/led.c \
 			src/fan_control.c \
