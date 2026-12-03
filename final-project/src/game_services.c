@@ -151,7 +151,7 @@ static void controlBallHeight(uint32_t mm, uint32_t now)
     // ball below the top limit counts as safe
     if(mm >= BALL_TOP_COMMAND_MM) lastSafeBall = now;
     // lost the ball 300 ms or stuck near the top 40 ms, bail
-    if(now - lastValidBall >= 300000U || (mm && now - lastSafeBall >= 40000U && mm < BALL_TOP_COMMAND_MM))
+    if(now - lastValidBall >= 300000 || (mm && now - lastSafeBall >= 40000 && mm < BALL_TOP_COMMAND_MM))
     {
         // stop the fan, height control is off
         stopHeightControl();
@@ -164,7 +164,7 @@ static void controlBallHeight(uint32_t mm, uint32_t now)
     if(fanState == FAN_TRACKING)
     {
         // no tach for 4 s, something is wrong
-        if(now - lastTach >= 4000000U)
+        if(now - lastTach >= 4000000)
         {
             // stop the fan
             stopHeightControl();
@@ -362,7 +362,7 @@ static void updateAir(uint32_t now)
     // move the air timestamp forward
     lastAirTime = now;
     // elapsed whole seconds
-    game.elapsedSeconds = (now - gameStartTime) / 1000000U;
+    game.elapsedSeconds = (now - gameStartTime) / 1000000;
     // nothing used or already empty, done
     if(used == 0 || airRemaining == 0) return;
 
@@ -383,7 +383,7 @@ static void updateAir(uint32_t now)
         // subtract what we used
         airRemaining -= used;
         // drop air percent until it matches what's left
-        while(airRemaining <= (game.airLevel - 1U) * AIR_BUDGET_PER_PERCENT)
+        while(airRemaining <= (game.airLevel - 1) * AIR_BUDGET_PER_PERCENT)
             // one percent down
             game.airLevel--;
     }
@@ -668,7 +668,7 @@ void executeService(struct Event event)
         // new ball height for the height PID
         case BALL_HEIGHT_READY:
             // only use it if it's fresh (within two samples)
-            if(readTimer2() - event.time <= 2U * HEIGHT_SAMPLE_US)
+            if(readTimer2() - event.time <= 2 * HEIGHT_SAMPLE_US)
                 // run height control
                 controlBallHeight(event.value, event.time);
             else

@@ -14,11 +14,11 @@
 #define TARGET_HOLD_US 3000000U
 #endif
 #ifndef TARGET_REQUIRED_PERCENT
-#define TARGET_REQUIRED_PERCENT 50U // Ball must be in range for half of the hold time.
+#define TARGET_REQUIRED_PERCENT 50 // Ball must be in range for half of the hold time.
 #endif
 
 #ifndef CAPTURES_TO_WIN
-#define CAPTURES_TO_WIN 2U
+#define CAPTURES_TO_WIN 2
 #endif
 #if CAPTURES_TO_WIN < 1 || CAPTURES_TO_WIN > TARGET_ROUND_COUNT
 #error "The winning score must be reachable in the configured number of rounds."
@@ -30,24 +30,24 @@
 // LED1 = top (nearest sensor), LED2 = middle, LED3 = bottom (farthest sensor).
 // Rounded cm for status display only. Scoring uses calibrated ball distance in mm.
 #ifndef TARGET_LED_1_DISTANCE_CM
-#define TARGET_LED_1_DISTANCE_CM 24U
+#define TARGET_LED_1_DISTANCE_CM 24
 #endif
 #ifndef TARGET_LED_2_DISTANCE_CM
-#define TARGET_LED_2_DISTANCE_CM 40U
+#define TARGET_LED_2_DISTANCE_CM 40
 #endif
 #ifndef TARGET_LED_3_DISTANCE_CM
-#define TARGET_LED_3_DISTANCE_CM 57U
+#define TARGET_LED_3_DISTANCE_CM 57
 #endif
 
 
-#define AIR_AT_START 100U
-#define AIR_MAXIMUM 100U
-#define AIR_PER_LED 10U
+#define AIR_AT_START 100
+#define AIR_MAXIMUM 100
+#define AIR_PER_LED 10
 #ifndef PUMPS_PER_AIR_LED
-#define PUMPS_PER_AIR_LED 1U
+#define PUMPS_PER_AIR_LED 1
 #endif
 // PWM is in parts per 1000. A full tank lasts one round at the reference duty.
-#define AIR_REFERENCE_PWM 538U // Initial estimate at 3950 RPM from the measured fan curve.
+#define AIR_REFERENCE_PWM 538 // Initial estimate at 3950 RPM from the measured fan curve.
 #define AIR_FULL_BUDGET ((uint64_t)AIR_REFERENCE_PWM * ((uint64_t)TARGET_REPOSITION_US + TARGET_HOLD_US))
 #define AIR_BUDGET_PER_PERCENT (AIR_FULL_BUDGET / AIR_MAXIMUM)
 // Include raw sensor readings in normal game status.
@@ -68,6 +68,6 @@
 #endif
 
 // Round upward so a fraction of a microsecond cannot lower the pass requirement.
-#define TARGET_REQUIRED_TIME_US ((uint32_t)(((uint64_t)TARGET_HOLD_US * TARGET_REQUIRED_PERCENT + 99U) / 100U))
+#define TARGET_REQUIRED_TIME_US ((uint32_t)(((uint64_t)TARGET_HOLD_US * TARGET_REQUIRED_PERCENT + 99) / 100))
 
 #endif

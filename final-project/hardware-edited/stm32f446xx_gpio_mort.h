@@ -4,10 +4,14 @@
 #include <stdint.h>
 #include "stm32f446xx_mort.h"
 
+// START button: PF15, active LOW.
+void initStartButtonPin(void);
+uint32_t startButtonPinPressed(void);
+
 // USART3 serial communication.
 void initGpioD8D9AsAF7(void);
 
-// Analog inputs: ball, hand and lever.
+// ADC3 inputs: PA3 ball, PF4 hand, PF5 lever.
 void initGpioA3AsAnalog(void);
 void initGpioF4AsAnalog(void);
 void initGpioF5AsAnalog(void);
@@ -21,19 +25,18 @@ uint32_t readGpioC9(void);
 // Fan PWM control input on D6 / PE9.
 void initGpioE9AsFanOutput(void);
 
-// Report tachometer connection; only initialized when FAN_TACH_CONNECTED is 1.
+// Fan tachometer pulse input on PD12.
 void initGpioD12AsFanTachInput(void);
 
-// Air LEDs and the motor pins from the wiring image.
+// Air and target LEDs.
 void initGpioAirLEDs(void);
 void initGpioTargetLEDs(void);
 void writeGpioOutput(uint32_t port, uint32_t pinMask, uint32_t value);
+
+// Clock arm: PC12 / PD2 set direction, PF6 supplies PWM.
 void initGpioC12D2AsMotorOutputs(void);
 void initGpioF6AsMotorPWM(void);
 void writeGpioMotor1A(uint32_t value);
 void writeGpioMotor2A(uint32_t value);
-
-void initStartButtonPin(void);
-uint32_t startButtonPinPressed(void);
 
 #endif

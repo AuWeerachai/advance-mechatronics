@@ -33,9 +33,9 @@ void initSpeaker(void)
     TIMER3_CR1 = 0x81;     // Buffered ARR, start counting.
 
     // PC6: alternate function 2 (TIM3_CH1).
-    PORTC_AFRL = (PORTC_AFRL & ~(0xFU << 24)) | (0x2U << 24);
+    PORTC_AFRL = (PORTC_AFRL & ~((uint32_t)0xF << 24)) | (0x2 << 24);
     // pc6 to alternate function mode
-    PORTC_MODER = (PORTC_MODER & ~(0x3U << 12)) | (0x2U << 12);
+    PORTC_MODER = (PORTC_MODER & ~((uint32_t)0x3 << 12)) | (0x2 << 12);
 }
 
 // play a square wave at this frequency

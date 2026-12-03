@@ -354,7 +354,7 @@ void checkFanRPMEvent(void)
     // latest pulse period from the interrupt
     period = readFanTachPeriodUs();
     // period to rpm, 0 if no pulses yet
-    rpm = period ? 60000000U / FAN_TACH_PULSES_PER_REVOLUTION / period : 0;
+    rpm = period ? 60000000 / FAN_TACH_PULSES_PER_REVOLUTION / period : 0;
     // only advance the timer if the event got queued
     if(queEvent(FAN_RPM_READY, rpm) != 0)
     {

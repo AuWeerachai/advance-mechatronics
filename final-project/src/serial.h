@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#define SERIAL_MESSAGE_SIZE 384U
+#define SERIAL_MESSAGE_SIZE 384
 
 void initSerial(void);
 uint32_t readSerialCharacter(char * character);

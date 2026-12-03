@@ -215,7 +215,7 @@ static uint32_t readHandCommandCm(void)
     // raw sharp sensor adc
     uint32_t adc = readHandSensor();
     // The game ends the command range at 64 cm, between the 60 and 65 cm measurements.
-    uint32_t farLimit = SHARP_ADC_60_CM - (HAND_TOP_CM - 60U) * (SHARP_ADC_60_CM - SHARP_ADC_65_CM) / 5U;
+    uint32_t farLimit = SHARP_ADC_60_CM - (HAND_TOP_CM - 60) * (SHARP_ADC_60_CM - SHARP_ADC_65_CM) / 5;
     // past the far limit means no hand
     if(adc < farLimit) return 0;
     // convert adc to cm
