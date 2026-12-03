@@ -225,144 +225,90 @@ Button LED                   & PWM, 2N3904 switch & Status light in the launch b
 \end{figure}
 
 \subsection{State Machine Design}
+\label{sec:sm}
 
-The firmware is event-driven. Each pass of the main loop runs the event checkers, which poll the sensors and the
-software timers and post events to a 32-entry queue. Then one event is taken from the queue and passed to
-\texttt{executeService()}, which hands it to the service or state machine that owns it. Nothing in the loop waits.
-Interrupts only count encoder edges and fan tach pulses; they never post events.
+The firmware is event-driven. Each pass of the main loop polls the sensors and timers, posts events to a queue, and
+hands one event to the state machine that owns it. Nothing in the loop waits.
 
-Four state machines run side by side (Section~\ref{sec:sm}):
-\begin{itemize}[nosep]
-  \item \textbf{Game}: WELCOME, SPOOLING, PLAYING and HOMING.
-  \item \textbf{Round}, active only in PLAYING: REPOSITIONING, HOLDING, and INACTIVE between rounds.
-  \item \textbf{Pump}, active only in PLAYING: counts full lever strokes.
-  \item \textbf{Fan}: IDLE, SPOOLING, HOLDING (4000\,RPM), TRACKING (ball height control) and FAULT.
-\end{itemize}
+There are two main state machines. The \textbf{game} machine runs the rounds: after START, the fan spools up during
+a ``3, 2, 1, go'' countdown, then the game plays 3 rounds and goes back to WELCOME. Each round lights one target LED;
+the player has 12\,s to move the ball there, then a 3\,s hold window. The round counts if the ball stays within
+$\pm2$\,cm for at least 1.5\,s. Two good rounds out of three wins. The clock arm sweeps across the 45\,s of play and
+homes after the game. The \textbf{fan} machine runs at the same time: it holds 4000\,RPM when there is no hand, and
+switches to height control (a PID on the ball height) when a hand is over the sensor. A small pump machine counts
+lever strokes; each full stroke adds one LED of air. When the air runs out, the fan stops.
 
-Game rules: 3 rounds and 45\,s of play. At power-up, and after every game, the pointer arm drives back to the home
-slot sensor. START only begins a game when the arm is at home. The fan then spools to 4000\,RPM while the
-speaker beeps ``3, 2, 1, go''; the game starts when the fan has read at least 3900\,RPM three times in a row and the
-3.5\,s countdown is over. If the fan is not at speed within 15\,s, the game is cancelled. When the game starts, the
-air bar fills, the arm starts its 45\,s sweep, and the first target LED lights. The 3 LEDs are each used once, in one
-of the 6 possible orders, chosen at random at the start of the game. The speaker beeps the LED number (top 3 beeps,
-middle 2, bottom 1), then plays a tone that follows the ball height.
-
-In each round, the player has 12\,s to move the ball to the lit target. Then a 3\,s hold window starts. The round is
-good if the ball is within $\pm2$\,cm of the target for at least 1.5\,s (50\,\%) in total during the window; the time
-does not need to be continuous. The ball counts as in or out of the band only after 3 sensor checks in a row (30\,ms).
-One round is 12\,s + 3\,s = 15\,s, so 3 rounds fill the 45\,s. The player wins with 2 or more good rounds. After round
-3, the fan stops, all LEDs go off, the win or lose tune plays 3 times and the arm homes. The game ends on the round
-count: when the arm reaches the end slot sensor, only the arm stops.
-
-The hand sets the ball height in 3 zones, one per target LED: about 20--34\,cm for the bottom LED, 35--46\,cm for the
-middle LED and 47--64\,cm for the top LED, with 1.5\,cm of hysteresis at each border. With no hand, the fan holds
-4000\,RPM. Ball control runs in the main loop, not in an interrupt: every 10\,ms the ball sensor posts a filtered
-distance, a height PID (gains per LED level) turns the height error into a fan RPM target, and an RPM loop on the
-tach (feed-forward from the measured fan curve plus PID) sets the PWM duty.
-
-The electronic air supply is shown on the 10-LED air bar, 10\,\% per LED. Air drains by fan duty $\times$ time: a full
-bar lasts one round (15\,s) at 53.8\,\% duty, the duty that holds the ball near 3950\,RPM, so blowing harder uses air
-faster. The game starts with a full bar, so the player must pump the lever to have air for rounds 2 and 3. Each full
-stroke (lever to minimum, to maximum and back to minimum) adds 10\,\%, one LED, up to 100\,\%. When the air runs out,
-the fan stops and the ball falls until the player pumps again.
-
-\begin{table}[H]
-\centering\small
-\begin{tabularx}{\textwidth}{L{5.2cm} Y}
-\toprule
-\textbf{Event} & \textbf{Posted when} \\
-\midrule
-START\_BUTTON\_PRESSED          & Launch button pressed (debounced) \\
-FAN\_RPM\_READY                 & New fan tach RPM reading (every 50\,ms) \\
-FAN\_SPOOLED                    & Fan at $\geq$ 3900\,RPM for 3 readings in a row and the 3.5\,s countdown is over \\
-FAN\_SPOOL\_FAILED              & Fan not at speed within 15\,s of START \\
-MOTOR\_HOME\_CHANGED            & Home slot sensor changes (value 1 = arm at home) \\
-MOTOR\_END\_CHANGED             & End slot sensor changes (value 1 = arm at the end) \\
-MOTOR\_CONTROL\_TICK            & Every 10\,ms: run the arm position loop \\
-MOTOR\_FAULT                    & Arm stalls, moves the wrong way or misses the home sensor \\
-LEVER\_REACHED\_MINIMUM / MAXIMUM & Lever enters its low or high end zone (30\,\% of travel) \\
-PUMP\_COMPLETE                  & Pump machine sees one full stroke \\
-HAND\_PRESENT / CHANGED / REMOVED & Hand comes into range, moves, or leaves \\
-BALL\_SAMPLE\_READY             & Every 10\,ms: which target band the ball is in (0 = none, 1--3) \\
-BALL\_HEIGHT\_READY             & Every 10\,ms: filtered ball distance in mm, for height control \\
-REPOSITION\_TIMEOUT             & 12\,s reposition time ends \\
-HOLDING\_TIMEOUT                & 3\,s hold window ends \\
-ROUND\_PASSED / ROUND\_FAILED   & Posted by the round machine at the end of the hold window \\
-STATUS\_TIMEOUT                 & Every 0.5\,s: print the game status over serial \\
-STOP\_REQUESTED, GAME\_TIMEOUT, HELP\_REQUESTED & Serial debug keys x, t and ? (key p posts PUMP\_COMPLETE) \\
-QUEUE\_OVERFLOW                 & Event queue was full; the game resets \\
-\bottomrule
-\end{tabularx}
-\caption{Events.}
-\end{table}
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[>=Stealth,font=\small,
+  st/.style={draw,thick,rounded corners,align=center,text width=2.6cm,minimum height=1.1cm,fill=blue!6},
+  fst/.style={st,fill=violet!8},
+  lbl/.style={align=center,inner sep=2pt,font=\footnotesize}]
+  % ---------- game machine ----------
+  \node[anchor=west,font=\bfseries] at (-1.6,1.6) {Game};
+  \node[st] (home)  at (0,0)    {HOMING};
+  \node[st] (welc)  at (5,0)    {WELCOME};
+  \node[st] (spool) at (10,0)   {SPOOLING};
+  \draw[dashed,thick,rounded corners] (7.4,-1.6) rectangle (17.2,-4.6);
+  \node[anchor=north west,font=\bfseries] at (7.5,-1.7) {PLAYING};
+  \node[st] (repos) at (10,-3.3) {REPOSITION};
+  \node[st] (hold)  at (15,-3.3) {HOLD};
+  \fill (5,1.6) circle (0.1);
+  \draw[->,thick] (5,1.5) -- (welc.north);
+  \draw[->,thick] ([yshift=2mm]home.east) -- node[lbl,above]{arm home} ([yshift=2mm]welc.west);
+  \draw[->,thick] ([yshift=-2mm]welc.west) -- node[lbl,below]{arm not home} ([yshift=-2mm]home.east);
+  \draw[->,thick] ([yshift=2mm]welc.east) -- node[lbl,above]{START} ([yshift=2mm]spool.west);
+  \draw[->,thick] ([yshift=-2mm]spool.west) -- node[lbl,below]{spool failed} ([yshift=-2mm]welc.east);
+  \draw[->,thick] (spool.south) -- node[lbl,right]{fan at speed} (repos.north);
+  \draw[->,thick] ([yshift=2mm]repos.east) -- node[lbl,above]{12\,s} ([yshift=2mm]hold.west);
+  \draw[->,thick] ([yshift=-2mm]hold.west) -- node[lbl,below]{3\,s, next round} ([yshift=-2mm]repos.east);
+  \draw[->,thick] (7.4,-3.3) -| node[lbl,pos=0.25,below]{round 3 done} (welc.south);
+  % ---------- fan machine ----------
+  \draw[dashed,gray] (-1.6,-5.4) -- (17.4,-5.4);
+  \node[anchor=west,font=\bfseries] at (-1.6,-6.0) {Fan};
+  \node[fst] (fidle)  at (0,-7.2)  {IDLE};
+  \node[fst] (fspool) at (5,-7.2)  {SPOOLING};
+  \node[fst] (fhold)  at (10,-7.2) {HOLD 4000\,RPM};
+  \node[fst] (ftrack) at (15,-7.2) {TRACK BALL};
+  \fill (-1.6,-7.2) circle (0.1);
+  \draw[->,thick] (-1.5,-7.2) -- (fidle.west);
+  \draw[->,thick] (fidle) -- node[lbl,above]{START} (fspool);
+  \draw[->,thick] (fspool) -- node[lbl,above]{at speed} (fhold);
+  \draw[->,thick] ([yshift=2mm]fhold.east) -- node[lbl,above]{hand on} ([yshift=2mm]ftrack.west);
+  \draw[->,thick] ([yshift=-2mm]ftrack.west) -- node[lbl,below]{hand off} ([yshift=-2mm]fhold.east);
+  \draw[->,thick] (ftrack.south) -- ++(0,-0.8) -| node[lbl,pos=0.25,below]{game over or out of air} (fidle.south);
+  \foreach \n in {fspool,fhold} \draw[thick] (\n.south) -- ++(0,-0.8);
+\end{tikzpicture}}
+\caption{State diagram. The game and fan machines run at the same time.}
+\end{figure}
 
 \begin{table}[H]
 \centering\small
-\begin{tabularx}{\textwidth}{L{4.2cm} Y}
+\begin{tabular}{lll}
 \toprule
-\textbf{Service} & \textbf{Job} \\
+\textbf{State} & \textbf{Event} & \textbf{Next state} \\
 \midrule
-Event checkers   & Poll sensors and timers each loop pass; post events (game\_events.c) \\
-Dispatcher       & Pop one event per pass and route it to its service or state machine (executeService) \\
-Fan              & Spool-up check, 4000\,RPM hold, ball height tracking, tach fault; RPM loop on each tach reading \\
-Ball height      & Hand zone to target height; height PID to fan RPM target, every 10\,ms \\
-Air model        & Drain by fan duty $\times$ time while playing; +10\,\% on each PUMP\_COMPLETE; air bar LEDs \\
-Clock arm        & Home at power-up and after each game; sweep across the 45\,s game; stall detection \\
-Round timer      & One software timer that posts REPOSITION\_TIMEOUT and HOLDING\_TIMEOUT \\
-Sounds           & Welcome tune, 3-2-1-go countdown, target beeps, ball-height tone, win and lose tunes ($\times$3) \\
-Status           & Serial status line every 0.5\,s \\
+\multicolumn{3}{l}{\textit{Game}} \\
+WELCOME     & START, arm at home     & SPOOLING \\
+WELCOME     & START, arm not home    & HOMING \\
+HOMING      & arm reaches home       & WELCOME \\
+SPOOLING    & fan at speed           & REPOSITION \\
+SPOOLING    & spool failed (15\,s)   & WELCOME \\
+REPOSITION  & 12\,s timer            & HOLD \\
+HOLD        & 3\,s timer, round $<$ 3 & REPOSITION \\
+HOLD        & 3\,s timer, round 3    & WELCOME (win or lose) \\
+\midrule
+\multicolumn{3}{l}{\textit{Fan}} \\
+IDLE        & START                  & SPOOLING \\
+SPOOLING    & fan at speed           & HOLD 4000\,RPM \\
+HOLD 4000\,RPM & hand on             & TRACK BALL \\
+TRACK BALL  & hand off               & HOLD 4000\,RPM \\
+any         & game over or out of air & IDLE \\
 \bottomrule
-\end{tabularx}
-\caption{Services.}
+\end{tabular}
+\caption{State transition table.}
 \end{table}
-
-\begin{lstlisting}
-main():
-  initProject()                    // hardware, queue, services, state machines
-  loop:
-    checkEvents()                  // poll sensors and timers, post events
-    sendEvent()                    // pop ONE event -> executeService(event)
-    serviceSerialOutput(); updateSounds()
-
-executeService(ev):
-  LEVER_REACHED_*                    -> PumpSM
-  BALL_SAMPLE_READY, *_TIMEOUT       -> RoundSM
-  BALL_HEIGHT_READY                  -> fan: height control
-  FAN_RPM_READY                      -> fan: RPM loop, spool-up check
-  MOTOR_CONTROL_TICK                 -> arm position loop
-  everything else                    -> GameSM
-
-GameSM(ev):
-  WELCOME:   START [arm at home]     -> spool fan to 4000 RPM, 3-2-1 beeps; SPOOLING
-             START [arm not home]    -> send arm home; HOMING
-  SPOOLING:  FAN_SPOOLED             -> pick LED order; air 100 %; start arm sweep;
-                                        StartRound(); PLAYING
-             FAN_SPOOL_FAILED        -> EndGame(STOPPED)
-  PLAYING:   PUMP_COMPLETE           -> AddAir()
-             HAND_PRESENT/CHANGED/REMOVED -> set hand zone; update fan
-             MOTOR_END_CHANGED [at end], MOTOR_FAULT -> stop arm
-             ROUND_PASSED/FAILED     -> if passed: good++
-               [round < 3]           -> StartRound()
-               [round = 3]           -> EndGame(good >= 2 ? WON : LOST)
-  HOMING:    MOTOR_HOME_CHANGED [at home] or MOTOR_FAULT -> stop arm; WELCOME
-  any state: STOP_REQUESTED, QUEUE_OVERFLOW -> EndGame(STOPPED or ERROR)
-
-RoundSM(ev):                         // only while PLAYING
-  REPOSITIONING: REPOSITION_TIMEOUT  -> inRange = 0; start 3 s timer; HOLDING
-  HOLDING:       BALL_SAMPLE_READY   -> if ball in +/-2 cm band: inRange += sample time
-                 HOLDING_TIMEOUT     -> post inRange >= 1.5 s ? ROUND_PASSED : ROUND_FAILED;
-                                        INACTIVE
-
-PumpSM(ev):                          // only while PLAYING
-  WAIT_MIN:     LEVER_MIN            -> WAIT_MAX
-  WAIT_MAX:     LEVER_MAX            -> WAIT_RETURN
-  WAIT_RETURN:  LEVER_MIN            -> post PUMP_COMPLETE; WAIT_MAX
-
-StartRound():  light next LED in the order; beep its number; start 12 s timer; REPOSITIONING
-EndGame(r):    fan off; air bar and LEDs off; stop arm; win/lose tune x3 (else welcome tune);
-               WELCOME; if arm not at home: send arm home; HOMING
-AddAir():      air += 10 % (1 LED), max 100 %
-\end{lstlisting}
 
 %==================================================================
 \clearpage
@@ -496,130 +442,6 @@ MRSD Lab & -- & Protoboards and JST connectors. Driver and sensor boards. & -- &
 \end{table}
 
 %==================================================================
-\section{Final State Machine}
-\label{sec:sm}
-
-\begin{figure}[H]
-\centering
-\resizebox{\textwidth}{!}{%
-\begin{tikzpicture}[>=Stealth,font=\footnotesize,
-  st/.style={draw,thick,rounded corners,align=center,text width=3.3cm,minimum height=1.45cm,fill=blue!6},
-  fst/.style={st,fill=violet!8},
-  lbl/.style={align=center,inner sep=1.5pt}]
-  %---------------- GAME region ----------------
-  \node[anchor=west,font=\footnotesize\bfseries] at (-2.6,2.4) {GAME};
-  % PLAYING superstate (holds the ROUND machine)
-  \draw[dashed,thick,rounded corners,fill=gray!6] (9.6,-3.0) rectangle (23.0,-8.9);
-  \node[anchor=north west,font=\footnotesize\bfseries,align=left] at (9.7,-3.1) {PLAYING\\[-1pt]{\normalfont\itshape (ROUND machine inside)}};
-  \node[anchor=north east,align=left,font=\footnotesize\itshape] at (22.9,-3.1)
-    {Internal:\\PUMP\_COMPLETE / +10\,\% air\\HAND\_* / set hand zone\\MOTOR\_END\_CHANGED / stop arm};
-  % states
-  \node[st] (home)   at (-0.5,0)    {\textbf{HOMING}\\send arm home};
-  \node[st] (welc)   at (6.6,0)     {\textbf{WELCOME}\\welcome tune,\\wait for START};
-  \node[st] (spool)  at (14.2,0)    {\textbf{SPOOLING}\\fan to 4000\,RPM,\\3-2-1-go beeps};
-  \node[st] (repos)  at (13.5,-5.9) {\textbf{REPOSITIONING}\\12\,s, move ball\\to the lit LED};
-  \node[st] (hold)   at (20.4,-5.9) {\textbf{HOLDING}\\3\,s window,\\in range $\geq$ 1.5\,s};
-  % initial state (power on)
-  \fill (6.6,2.3) circle (0.12);
-  \node[lbl,left=4pt] at (6.6,2.3) {power on};
-  \draw[->,thick] (6.6,2.18) -- (welc.north);
-  % WELCOME <-> HOMING
-  \draw[->,thick] ([yshift=3mm]welc.west) -- node[lbl,above=1pt]{[arm not at home] /\\send arm home} ([yshift=3mm]home.east);
-  \draw[->,thick] ([yshift=-3mm]home.east) -- node[lbl,below=1pt]{MOTOR\_HOME\_CHANGED\\{}[at home] or\\MOTOR\_FAULT /\\stop arm} ([yshift=-3mm]welc.west);
-  % WELCOME <-> SPOOLING
-  \draw[->,thick] ([yshift=3mm]welc.east) -- node[lbl,above=1pt]{START\_BUTTON\_PRESSED\\{}[arm at home] / spool fan} ([yshift=3mm]spool.west);
-  \draw[->,thick] ([yshift=-3mm]spool.west) -- node[lbl,below=1pt]{FAN\_SPOOL\_FAILED /\\fan off} ([yshift=-3mm]welc.east);
-  % SPOOLING -> PLAYING
-  \draw[->,thick] (spool.south) -- node[lbl,right=3pt]{FAN\_SPOOLED / air 100\,\%,\\arm sweep, light LED} (14.2,-3.0);
-  % initial substate of PLAYING
-  \fill (11.0,-4.4) circle (0.12);
-  \draw[->,thick] (11.12,-4.4) -| ([xshift=-10mm]repos.north);
-  % REPOSITIONING <-> HOLDING
-  \draw[->,thick] (repos) -- node[lbl,above=2pt]{REPOSITION\_\\TIMEOUT} (hold);
-  \draw[->,thick] (hold.south) .. controls +(0,-1.3) and +(0,-1.3) .. (repos.south);
-  \node[lbl] at (16.95,-8.3) {HOLDING\_TIMEOUT $\rightarrow$ ROUND\_PASSED / FAILED\\{}[round $<$ 3] / score, next LED};
-  % PLAYING -> WELCOME at the end of round 3
-  \draw[->,thick] (9.6,-6.4) -| node[lbl,pos=0.78,right=2pt,text width=2.7cm]{ROUND\_PASSED / FAILED [round = 3] / score; fan off, LEDs off, tune $\times$3; then home arm} (welc.south);
-  %---------------- FAN region (concurrent) ----------------
-  \draw[dashed,gray] (-2.8,-9.6) -- (28.6,-9.6);
-  \node[anchor=west,font=\footnotesize\bfseries] at (-2.6,-10.1) {FAN (concurrent)};
-  \node[fst] (fidle)  at (0,-11.6)    {\textbf{IDLE}\\fan off};
-  \node[fst] (fspool) at (6.6,-11.6)  {\textbf{SPOOLING}\\4000\,RPM target};
-  \node[fst] (fhold)  at (13.2,-11.6) {\textbf{HOLDING}\\RPM loop at 4000};
-  \node[fst] (ftrack) at (19.8,-11.6) {\textbf{TRACKING}\\height PID on ball};
-  \node[fst] (ffault) at (26.4,-11.6) {\textbf{FAULT}\\fan off};
-  \fill (-2.6,-11.6) circle (0.12);
-  \draw[->,thick] (-2.48,-11.6) -- (fidle.west);
-  \draw[->,thick] (fidle) -- node[lbl,above=2pt]{START [arm at home]} (fspool);
-  \draw[->,thick] (fspool) -- node[lbl,above=2pt]{$\geq$ 3900\,RPM $\times$3\\and countdown over} (fhold);
-  \draw[->,thick] ([yshift=3mm]fhold.east) -- node[lbl,above=1pt]{ball sample [hand zone,\\air left]} ([yshift=3mm]ftrack.west);
-  \draw[->,thick] ([yshift=-3mm]ftrack.west) -- node[lbl,below=1pt]{HAND\_REMOVED} ([yshift=-3mm]fhold.east);
-  \draw[->,thick] (ftrack) -- node[lbl,above=2pt]{no tach for 4\,s} (ffault);
-  % any fan state -> IDLE
-  \draw[->,thick] (ffault.south) -- ++(0,-0.9) -| node[lbl,below=2pt,pos=0.25]{game over, spool fail, air empty or ball lost (from any fan state) / fan off} (fidle.south);
-  \foreach \n in {fspool,fhold,ftrack} \draw[thick] (\n.south) -- ++(0,-0.9);
-\end{tikzpicture}}
-\caption{State diagram. Labels read EVENT [guard] / action. The GAME and FAN machines run at the same time; the
-ROUND machine runs inside PLAYING. Not drawn: STOP\_REQUESTED and QUEUE\_OVERFLOW reset the game to WELCOME from any
-state; the PUMP machine (Table~\ref{tab:transitions}); from IDLE, the fan goes back to TRACKING on the next ball
-sample once a hand zone is set and air is left.}
-\end{figure}
-
-\begin{table}[H]
-\centering\footnotesize
-\begin{tabularx}{\textwidth}{L{2.4cm} Y Y L{2.3cm}}
-\toprule
-\textbf{State} & \textbf{Event [guard]} & \textbf{Action} & \textbf{Next} \\
-\midrule
-\multicolumn{4}{l}{\textit{Game machine}} \\
-Power on      & [arm not at home]                 & Send arm home                 & HOMING \\
-WELCOME       & START\_BUTTON\_PRESSED [arm at home, not at end] & Spool fan to 4000\,RPM, 3-2-1-go beeps & SPOOLING \\
-WELCOME       & START\_BUTTON\_PRESSED [arm not at home] & Send arm home          & HOMING \\
-HOMING        & MOTOR\_HOME\_CHANGED [at home] or MOTOR\_FAULT & Stop arm         & WELCOME \\
-SPOOLING      & FAN\_SPOOLED                      & Pick LED order, air 100\,\%, start arm sweep, light first LED & PLAYING \\
-SPOOLING      & FAN\_SPOOL\_FAILED                & Fan off, LEDs off             & WELCOME \\
-PLAYING       & PUMP\_COMPLETE                    & +10\,\% air (1 LED), max 100\,\% & (same) \\
-PLAYING       & HAND\_PRESENT / CHANGED / REMOVED & Set hand zone, update fan     & (same) \\
-PLAYING       & MOTOR\_END\_CHANGED [at end] or MOTOR\_FAULT & Stop arm           & (same) \\
-PLAYING       & ROUND\_PASSED / FAILED [round $<$ 3] & Count a good round; light next LED & (same) \\
-PLAYING       & ROUND\_PASSED / FAILED [round = 3] & Win if $\geq$ 2 good rounds; fan off, LEDs off, tune $\times$3, send arm home & WELCOME, then HOMING \\
-Any           & STOP\_REQUESTED or QUEUE\_OVERFLOW & Fan off, LEDs off, send arm home & WELCOME, then HOMING \\
-\bottomrule
-\end{tabularx}
-\caption{State transition table: game machine.}
-\label{tab:transitions}
-\end{table}
-
-\begin{table}[H]
-\centering\footnotesize
-\begin{tabularx}{\textwidth}{L{2.9cm} Y Y L{2.5cm}}
-\toprule
-\textbf{State} & \textbf{Event [guard]} & \textbf{Action} & \textbf{Next} \\
-\midrule
-\multicolumn{4}{l}{\textit{Round machine (inside PLAYING)}} \\
-REPOSITIONING & REPOSITION\_TIMEOUT (12\,s)       & Start 3\,s hold window        & HOLDING \\
-HOLDING       & BALL\_SAMPLE\_READY               & Add sample time if the ball is within $\pm2$\,cm & HOLDING \\
-HOLDING       & HOLDING\_TIMEOUT (3\,s)           & Post ROUND\_PASSED if in range $\geq$ 1.5\,s, else ROUND\_FAILED & INACTIVE \\
-\midrule
-\multicolumn{4}{l}{\textit{Pump machine (inside PLAYING)}} \\
-WAIT\_MIN     & LEVER\_REACHED\_MINIMUM           & --                            & WAIT\_MAX \\
-WAIT\_MAX     & LEVER\_REACHED\_MAXIMUM           & --                            & WAIT\_RETURN \\
-WAIT\_RETURN  & LEVER\_REACHED\_MINIMUM           & Post PUMP\_COMPLETE           & WAIT\_MAX \\
-\midrule
-\multicolumn{4}{l}{\textit{Fan machine}} \\
-IDLE          & START\_BUTTON\_PRESSED [arm at home] & 4000\,RPM target           & SPOOLING \\
-SPOOLING      & FAN\_RPM\_READY [$\geq$ 3900\,RPM $\times$3, countdown over] & Post FAN\_SPOOLED & HOLDING \\
-SPOOLING      & FAN\_RPM\_READY [15\,s, not at speed] & Fan off, post FAN\_SPOOL\_FAILED & IDLE \\
-HOLDING or IDLE & BALL\_HEIGHT\_READY [hand zone set, air left, ball seen] & Start height PID & TRACKING \\
-TRACKING      & HAND\_REMOVED                     & RPM loop at 4000              & HOLDING \\
-TRACKING      & BALL\_HEIGHT\_READY [ball lost 0.3\,s or too high] & Fan off      & IDLE \\
-TRACKING      & BALL\_HEIGHT\_READY [no tach for 4\,s] & Fan off                  & FAULT \\
-Any           & Game over or air empty            & Fan off                       & IDLE \\
-\bottomrule
-\end{tabularx}
-\caption{State transition table: round, pump and fan machines.}
-\end{table}
-%==================================================================
 \section{Code Files}
 
 \begin{table}[H]
@@ -640,7 +462,7 @@ sensors.c & ADC readings for ball, hand and lever; ball filter and target band; 
 ball\_calibration.c            & Ball sensor calibration table: ADC reading to ball distance in mm. \\
 ball\_height\_control.c & Maps hand zone to a ball height target and runs the height PID that sets the fan RPM target. \\
 fan\_control.c & Fan RPM loop: feed-forward from the measured fan curve plus PID on the tach RPM. \\
-motor\_position.c & Clock arm control: PD position loop on the encoder, sweep across the game time, homing and stall detection. \\
+clock\_control.c & Clock arm control: PD position loop on the encoder, sweep across the game time, homing and stall detection. \\
 \midrule
 \multicolumn{2}{l}{\textit{Outputs (src/)}} \\
 motor.c & Fan PWM duty and gearmotor power (direction pins plus enable PWM). \\
@@ -664,7 +486,9 @@ stm32f446xx\_\allowbreak interruptcontroller\_mort.c & EXTI interrupts for the m
 \section{Source Code}
 
 \lstset{language=C,basicstyle=\ttfamily\footnotesize,keywordstyle=\color{blue!60!black},
-  numbers=left,numberstyle=\tiny\color{gray},numbersep=6pt}
+  numbers=left,numberstyle=\tiny\color{gray},numbersep=6pt,
+  % Non-ASCII characters used in code comments.
+  literate={×}{{$\times$}}1 {–}{{--}}1 {’}{{'}}1}
 % Looks for each file in code/, then in the project root. A missing file gives a red note, not a stop.
 \newcommand{\codefile}[1]{\subsubsection*{\texttt{\detokenize{#1}}}%
   \IfFileExists{code/#1}{\lstinputlisting{code/#1}}{%
@@ -682,7 +506,7 @@ stm32f446xx\_\allowbreak interruptcontroller\_mort.c & EXTI interrupts for the m
 \codefile{ball_calibration.c}
 \codefile{ball_height_control.c}
 \codefile{fan_control.c}
-\codefile{motor_position.c}
+\codefile{clock_control.c}
 
 \subsection{Outputs}
 \codefile{motor.c}

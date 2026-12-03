@@ -2,58 +2,62 @@
 #include "stm32f446xx_adc_mort.h"
 #include "stm32f446xx_rcc_mort.h"
 
-#define DMA2_BASE_ADDRESS ((uint32_t)0x40026400)  // STM RM0390 memory map: DMA2 base address; S0 registers control Stream0
-#define DMA2_LIFCR_REGISTER (DMA2_BASE_ADDRESS + 0x8)
-#define DMA2_S0CR_REGISTER (DMA2_BASE_ADDRESS + 0x10)
-#define DMA2_S0NDTR_REGISTER (DMA2_BASE_ADDRESS + 0x14)
-#define DMA2_S0PAR_REGISTER (DMA2_BASE_ADDRESS + 0x18)
-#define DMA2_S0M0AR_REGISTER (DMA2_BASE_ADDRESS + 0x1C)
-#define DMA2_S0FCR_REGISTER (DMA2_BASE_ADDRESS + 0x24)
+// ADC3 scan order: ball (PA3), hand (PF4), lever (PF5)
+// sensorReadings[0] = ball, [1] = hand, [2] = lever
 
-#define DMA_STREAM_ENABLE ((uint32_t)0x1)          // 0x1 = 2^0; stream control bit 0 enables transfers
-#define DMA_STREAM0_CLEAR_FLAGS ((uint32_t)0x3D)   // 0x3D = bits 5,4,3,2,0; writing 1 clears each Stream0 status flag
-#define DMA_CHANNEL2 ((uint32_t)0x04000000)                 // CHSEL bits 27:25 = 010: ADC3 requests on DMA2 Stream0.
-#define DMA_MEMORY_HALFWORD ((uint32_t)0x2000)     // 0x2000 = 1 * 2^13; bits 14-13 = 01 means a 16-bit memory write
-#define DMA_PERIPHERAL_HALFWORD ((uint32_t)0x800)  // 0x800 = 1 * 2^11; bits 12-11 = 01 means a 16-bit ADC read
-#define DMA_MEMORY_INCREMENT ((uint32_t)0x400)     // 0x400 = 2^10; bit 10 advances the memory address after each copy
-#define DMA_CIRCULAR ((uint32_t)0x100)             // 0x100 = 2^8; bit 8 reloads the count and starting memory address
+// REGISTER ADDRESS
+// byte offsets from DMA2_BASE_ADDRESS
+#define DMA2_BASE_ADDRESS     ((uint32_t)0x40026400)
+#define DMA2_LIFCR_REGISTER   (DMA2_BASE_ADDRESS + 0x08) // low interrupt flag clear register
+#define DMA2_S0CR_REGISTER    (DMA2_BASE_ADDRESS + 0x10) // stream 0 control register
+#define DMA2_S0NDTR_REGISTER  (DMA2_BASE_ADDRESS + 0x14) // stream 0 number of data items register
+#define DMA2_S0PAR_REGISTER   (DMA2_BASE_ADDRESS + 0x18) // stream 0 peripheral address register
+#define DMA2_S0M0AR_REGISTER  (DMA2_BASE_ADDRESS + 0x1C) // stream 0 memory 0 address register
+#define DMA2_S0FCR_REGISTER   (DMA2_BASE_ADDRESS + 0x24) // stream 0 FIFO control register
 
+// FLAGS
+#define DMA2_S0CR_ENABLE             0x00000001 // bit 0 = 0b1, enable stream 0
+#define DMA2_LIFCR_STREAM0_FLAGS     0x0000003D // bits 5:0, write 0b111101 to clear stream 0 transfer and error flags
+#define DMA2_S0CR_CHANNEL2           0x04000000 // bits 27:25 = 0b010, channel 2 for ADC3 (RM0390 rev. 6, table 29)
+#define DMA2_S0CR_MEMORY_16_BIT      0x00002000 // bits 14:13 = 0b01, 16-bit write to memory
+#define DMA2_S0CR_PERIPHERAL_16_BIT  0x00000800 // bits 12:11 = 0b01, 16-bit read from ADC3
+#define DMA2_S0CR_CIRCULAR           0x00000100 // bit 8 = 0b1, back to first slot after each scan
+#define DMA2_S0CR_MEMORY_INCREMENT   0x00000400 // bit 10 = 0b1, next memory slot after each reading
+
+// set up DMA2 stream 0 to copy ADC3 readings into the sensor array
 void initDMA2Stream0(volatile uint16_t * destination, uint32_t numberOfValues)
 {
     volatile uint32_t * reg_pointer;
-
-    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA2, ENABLE);  // Turn on the clock for DMA2
-
-    reg_pointer = (volatile uint32_t *)DMA2_S0CR_REGISTER;  // Select the DMA stream settings register
-    *reg_pointer = *reg_pointer & ~DMA_STREAM_ENABLE;       // Stop this DMA stream before changing its settings
-    while((*reg_pointer & DMA_STREAM_ENABLE) != 0)          // Wait until the DMA stream has stopped
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_DMA2, ENABLE);
+    reg_pointer = (volatile uint32_t *)DMA2_S0CR_REGISTER;
+    *reg_pointer = *reg_pointer & ~((uint32_t)DMA2_S0CR_ENABLE);   // stop stream 0 for setup
+    while((*reg_pointer & DMA2_S0CR_ENABLE) != 0)                  // wait for enable bit = 0b0
     {
     }
 
-    reg_pointer = (volatile uint32_t *)DMA2_LIFCR_REGISTER;  // Select the DMA flag clearing register
-    *reg_pointer = DMA_STREAM0_CLEAR_FLAGS;                  // Clear old transfer and error flags
+    reg_pointer = (volatile uint32_t *)DMA2_LIFCR_REGISTER;
+    *reg_pointer = DMA2_LIFCR_STREAM0_FLAGS;                       // clear flags from last transfer
 
-    reg_pointer = (volatile uint32_t *)DMA2_S0PAR_REGISTER;  // Select the DMA source address register
-    *reg_pointer = ADC3_DR_REGISTER;                         // Set source address to ADC3 DR, not a pin; all selected pins use this one result register
+    reg_pointer = (volatile uint32_t *)DMA2_S0PAR_REGISTER;
+    *reg_pointer = ADC3_DR_REGISTER;                               // source = ADC3 data register address
+    reg_pointer = (volatile uint32_t *)DMA2_S0M0AR_REGISTER;
+    *reg_pointer = (uint32_t)destination;                          // first slot = &destination[0]
+    reg_pointer = (volatile uint32_t *)DMA2_S0NDTR_REGISTER;
+    *reg_pointer = numberOfValues;                                 // x readings per scan for the game
 
-    reg_pointer = (volatile uint32_t *)DMA2_S0M0AR_REGISTER;  // Select the DMA memory address register
-    *reg_pointer = (uint32_t)destination;                     // Address of the first 16-bit sensor reading in RAM
+    reg_pointer = (volatile uint32_t *)DMA2_S0FCR_REGISTER;
+    *reg_pointer = 0;                                              // bit 2 = 0b0, bypass FIFO
+    reg_pointer = (volatile uint32_t *)DMA2_S0CR_REGISTER;
+    *reg_pointer = 0;                                              // bits 7:6 = 0b00, peripheral to memory. bit 9 = 0b0, fixed ADC3 address
+    *reg_pointer = *reg_pointer | DMA2_S0CR_CHANNEL2;              // channel 2 for ADC3 requests
+    *reg_pointer = *reg_pointer | DMA2_S0CR_MEMORY_16_BIT;         // one uint16_t per slot
+    *reg_pointer = *reg_pointer | DMA2_S0CR_PERIPHERAL_16_BIT;     // one ADC result per request
+    *reg_pointer = *reg_pointer | DMA2_S0CR_CIRCULAR;              // back to destination[0] after each scan
 
-    reg_pointer = (volatile uint32_t *)DMA2_S0NDTR_REGISTER;  // Select the DMA transfer count register
-    *reg_pointer = numberOfValues;                            // 1: copy to adcValue, reload 1; 3: copy to [0], [1], [2], reload 3; circular mode repeats
-
-    reg_pointer = (volatile uint32_t *)DMA2_S0FCR_REGISTER;  // Select the DMA buffer settings register
-    *reg_pointer = 0;                                        // Use direct transfers without the FIFO buffer
-
-    reg_pointer = (volatile uint32_t *)DMA2_S0CR_REGISTER;   // Select the DMA stream settings register
-    *reg_pointer = 0;                                        // Clear settings; keep ADC address fixed and copy to memory
-    *reg_pointer = *reg_pointer | DMA_CHANNEL2;              // STM RM0390 Rev 6 table 29: DMA2 Stream0 channel 2 receives ADC3 requests
-    *reg_pointer = *reg_pointer | DMA_MEMORY_HALFWORD;       // Write 16 bits into memory per reading
-    *reg_pointer = *reg_pointer | DMA_PERIPHERAL_HALFWORD;   // Read 16 bits from the ADC result register
-    *reg_pointer = *reg_pointer | DMA_CIRCULAR;              // Reload starting address and count after 1 or 3 copies; overwrite old readings, do not clear memory
     if(numberOfValues == 3)
     {
-        *reg_pointer = *reg_pointer | DMA_MEMORY_INCREMENT;  // 16 bits = 2 bytes: advance destination by 2 bytes, matching uint16_t array slots
+        *reg_pointer = *reg_pointer | DMA2_S0CR_MEMORY_INCREMENT;  // x = 3 sensors, advance 2 bytes per reading
     }
-    *reg_pointer = *reg_pointer | DMA_STREAM_ENABLE;         // Ready for the first ADC request; main starts ADC only after this setup
+
+    *reg_pointer = *reg_pointer | DMA2_S0CR_ENABLE;                // ready for first ADC3 request
 }
