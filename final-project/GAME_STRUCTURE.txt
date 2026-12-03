@@ -22,7 +22,7 @@ interruptcontroller_mort.c/h
 serial.c/h      Buffered ready-only UART; no runtime UART wait loops.
 led.c/h         Air LED pin array and absolute updates of the first N LEDs.
 motor.c/h       Fan PWM and separate motor direction/enable PWM commands.
-motor_position.c/h  Move the clock arm along its timed path and reverse it to HOME.
+clock_control.c/h  Move the clock arm along its timed path and reverse it to HOME.
 ball_height_control.c/h  Map hand distance to ball position and correct the requested fan RPM.
 fan_control.c/h  Compare requested and measured RPM and adjust fan PWM.
 game_config.h   Game rules, target distances, sample intervals and air settings.
@@ -176,14 +176,10 @@ The interrupt does not access the event queue.
 
 Build: make
 Flash build/main.bin. Arduino Serial Monitor at 115200 baud shows game status
-every 0.5 s. PRINT_SENSOR_DEBUG in src/game_config.h adds raw hand, ball and
-lever ADC, filtered ball ADC and both clock inputs to the status line.
-Local verification: python3 tests/run.py
-Tests cover EXTI routing and pulse counting, shared interrupt filtering,
-pulse/time wrap, button bounce/release/rearming and no button reads during play,
-FIFO/event timestamps, serial backpressure, boundary timing,
-cumulative holding percentage, all rounds, alternate header settings, pumping,
-air/hand limits, counter wrap, tach RPM, and GPIO/ADC/DMA/PWM register setup, air LED order and motor GPIO preservation.
-Local register tests emulate memory; electrical behavior still needs a board test.
-Raw ADC noise/dropout simulations and their current limitations are recorded
-in tests/SENSOR_SIMULATION.txt. Run them with the same local verification command.
+every 0.5 s.
+Hardware tests (tests/): build one, then flash its .bin instead of main.bin.
+  make led-test      air LEDs count up, then each target LED lights in turn
+  make fan-test      fan PWM steps 0%, 30%, 60%, 100%
+  make motor-test    clock motor forward, stop, reverse, stop
+  make speaker-test  speaker plays a C major scale
+  make sensor-test   prints ball, hand, lever ADC and start button over serial

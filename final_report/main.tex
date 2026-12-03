@@ -1,0 +1,714 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs,tabularx,array,enumitem,float,graphicx,xcolor,listings,tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+% Marks content that is still missing. Remove before submission.
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  columns=fullflexible,
+  keepspaces=true,
+  frame=lines,
+  framerule=0.4pt,
+  rulecolor=\color{gray!60},
+  breaklines=true,
+  commentstyle=\color{gray},
+  morecomment=[l]{//},
+  tabsize=4,
+  aboveskip=8pt,
+  belowskip=8pt
+}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries Air Levitation Tower}\\[4pt]
+Final Report \textbullet{} 16-878 Team 3 \textbullet{} December 3, 2026\\
+Atirav Seth, Weerachai Sangiumpaisankij
+\end{center}
+
+%==================================================================
+\section{Abstract}
+
+The Air Levitation Tower is an interactive game. A fan levitates a ping-pong ball in a clear tube. The player sets the
+ball height with a hand held over an IR sensor. A second IR sensor measures the ball height, and a height PID on an
+STM32 Nucleo-F446ZE sets the fan speed. The game has 3 rounds and lasts 45\,s. In each round, one target LED
+lights in the tube, and the player has 12\,s to move the ball to it. Then the player must keep the ball within
+$\pm2$\,cm of the target for at least 1.5\,s of a 3\,s hold window. The player wins with 2 good rounds out of 3. An
+electronic ``air'' supply drains as the fan runs, and the player pumps a lever to fill it again. A DC gearmotor turns a
+pointer across the 45\,s of play; slot sensors at both ends of its travel find the home position and stop the arm. A
+speaker gives a countdown, target cues and win or lose tunes. All firmware is written at register level, with
+event-driven state machines.
+
+%==================================================================
+\section{Size and Scale}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small,>=Stealth,scale=0.75]
+  % base
+  \draw[thick,fill=gray!15] (0,0) rectangle (7,1.8);
+  \draw[thick,fill=gray!35] (-0.1,1.8) rectangle (7.1,1.95);
+  % tube
+  \draw[thick,fill=cyan!5] (3,1.95) rectangle (4,9.3);
+  \foreach \i in {0,1,2} \draw[fill=yellow!40] (3.5,3.4+\i*2.1) circle (0.08);
+  \draw[fill=green!60!black] (3.5,5.5) circle (0.12);
+  \draw[thick,fill=white] (3.5,4.95) circle (0.35);
+  % saucer
+  \draw[fill=gray!40] (2.9,9.3) rectangle (4.1,9.55);
+  \foreach \x in {3.05,3.95} \draw[gray!70,thick] (\x,9.55) -- (\x,10.5);
+  \draw[fill=gray!50] (2.6,10.5) -- (4.4,10.5) -- (3.5,10.0) -- cycle;
+  % air bar
+  \foreach \i in {0,...,9} \draw[fill=yellow!70] (2.75+\i*0.167,1.45) circle (0.06);
+  % pointer
+  \draw[dashed,gray] (2.55,0.3) arc (180:0:0.95);
+  \fill[gray!70] (3.5,0.3) circle (0.12);
+  \draw[very thick,orange!80!black] (3.5,0.3) -- (4.1,0.95);
+  % speaker
+  \draw[fill=gray!25] (5.9,0.85) circle (0.5);
+  \foreach \r in {0.15,0.3} \draw[gray] (5.9,0.85) circle (\r);
+  % hand sensor + hand
+  \draw[fill=black!70] (0.9,1.95) rectangle (1.6,2.03);
+  \draw[dashed,cyan!60!blue] (1.25,2.05) -- (1.25,3.2);
+  \draw[fill=orange!20] (1.25,3.45) ellipse (0.7 and 0.25);
+  % button
+  \draw[fill=red!60] (0.15,1.95) arc (180:0:0.3 and 0.22) -- cycle;
+  % lever
+  \draw[fill=gray!40] (5.3,1.95) rectangle (6.1,2.5);
+  \draw[line width=4pt,gray!60] (5.7,2.3) -- (6.3,4.8);
+  \fill[gray!70] (6.3,4.8) circle (0.28);
+  % labels: right
+  \draw[->] (8.0,10.25) node[right]{Ball sensor} -- (4.5,10.25);
+  \draw[->] (8.0,7.5)   node[right]{Tube with target LEDs} -- (4.1,7.5);
+  \draw[->] (8.0,4.8)   node[right]{Pump lever} -- (6.65,4.8);
+  \draw[->] (8.0,0.85)  node[right]{Speaker} -- (6.45,0.85);
+  % labels: left
+  \draw[->] (-1.0,4.95) node[left]{Ball} -- (3.1,4.95);
+  \draw[->] (-1.0,3.45) node[left]{Hand over IR sensor} -- (0.5,3.45);
+  \draw[->] (-1.0,2.06) node[left]{Launch button} -- (0.05,2.06);
+  \draw[->] (-1.0,1.45) node[left]{Air bar} -- (2.65,1.45);
+  \draw[->] (-1.0,0.3)  node[left]{Time pointer} -- (3.35,0.3);
+\end{tikzpicture}
+\caption{Front view (not to scale). The fan is inside the base, under the tube.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[height=0.44\textheight]{figures/photo_scale_1.jpg}\\[4pt]
+\includegraphics[height=0.44\textheight]{figures/photo_scale_2.jpg}
+\caption{The finished tower during play, shown for scale.}
+\end{figure}
+
+\clearpage
+\begin{figure}[H]
+\centering
+\includegraphics[height=0.85\textheight]{figures/cad_iso.png}
+\caption{CAD, three-quarter view from above, enclosure transparent. 891\,mm (35.1\,in) tall.}
+\end{figure}
+
+\clearpage
+\begin{figure}[H]
+\centering
+\includegraphics[height=0.85\textheight]{figures/cad_iso_bottom.png}
+\caption{CAD, three-quarter view from below, enclosure transparent.}
+\end{figure}
+\clearpage
+
+\begin{figure}[H]
+\centering
+\includegraphics[height=0.55\textheight]{figures/cad_front_base.png}
+\caption{Front view, enclosure transparent: launch button, fan and nozzle under the tube, air bar, time pointer
+with its slot sensors, pump lever and the side vent fan.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.48\textwidth]{figures/cad_lever_section.png}\hfill
+\includegraphics[width=0.38\textwidth]{figures/cad_nozzle_section.png}
+\caption{Section views. Left: pump lever pivot on bearings, with the extension spring that returns the lever.
+Right: nozzle between the fan and the tube.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.45\textwidth]{figures/cad_led_holder.png}
+\caption{Target LED holder along the tube.}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lcc}
+\toprule
+\textbf{Overall size (W $\times$ D $\times$ H)} & \textbf{mm} & \textbf{in} \\
+\midrule
+Whole tower, including the tube & 320 $\times$ 200 $\times$ 891 & 12.6 $\times$ 7.9 $\times$ 35.1 \\
+\bottomrule
+\end{tabular}
+\caption{Overall dimensions.}
+\end{table}
+
+%==================================================================
+\section{Mechatronic System Design}
+
+\subsection{Sensors}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{L{3.6cm} L{3.4cm} Y}
+\toprule
+\textbf{Sensor} & \textbf{Interface} & \textbf{Use} \\
+\midrule
+Sharp GP2Y0A21YK0F (ball) & ADC, RC filter & Ball height for the PID loop and target check \\
+Sharp GP2Y0A21YK0F (hand) & ADC, RC filter & Hand distance, mapped to the ball setpoint \\
+Lever potentiometer       & ADC            & Lever angle; one full stroke (minimum, maximum, back to minimum) is one pump (+10\,\% air) \\
+Launch button             & GPIO, polled   & Starts the game; software debounce \\
+Omron EE-SX1042 slot sensors (2) & GPIO, polled & Pointer home (start) and end of travel; the arm stops at the end sensor and homes after the game \\
+Gearmotor quadrature encoder & GPIO, EXTI (A and B) & Pointer angle \\
+Fan tachometer            & GPIO, EXTI (pulse count) & Fan RPM and stall detection \\
+\bottomrule
+\end{tabularx}
+\caption{Sensors.}
+\end{table}
+
+\subsection{Actuators}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{L{3.6cm} L{3.4cm} Y}
+\toprule
+\textbf{Actuator} & \textbf{Drive} & \textbf{Use} \\
+\midrule
+Sanyo Denki 80\,mm 12\,V fan & Timer PWM (4-wire fan) & Levitates the ball \\
+DC gearmotor \todo{model}    & Hand-built L293B board, PWM + direction & Turns the pointer across the 45\,s game \\
+Speaker, 4\,$\Omega$         & Timer PWM $\rightarrow$ PAM8302 amp & Tones, GO cue, win and lose tunes \\
+Air bar, 10 LEDs             & GPIO, 2N3904 switches & Shows the air level \\
+Target LEDs, 3               & GPIO, 2N3904 switches & Shows the active target height \\
+Button LED                   & PWM, 2N3904 switch & Status light in the launch button \\
+\bottomrule
+\end{tabularx}
+\caption{Actuators.}
+\end{table}
+
+\subsection{System Block Diagram}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[>=Stealth,font=\small,
+  blk/.style={draw,rounded corners,align=center,minimum height=0.8cm,text width=3.4cm},
+  mcu/.style={draw,thick,align=center,minimum height=7.2cm,text width=2.8cm,fill=blue!6}]
+  \node[mcu] (u1) at (0,0) {\textbf{STM32F446ZE}\\Nucleo};
+  \node[blk] (ball) at (-5.2, 3.0) {Ball IR sensor};
+  \node[blk] (hand) at (-5.2, 2.0) {Hand IR sensor};
+  \node[blk] (pot)  at (-5.2, 1.0) {Lever pot};
+  \node[blk] (btn)  at (-5.2, 0.0) {Launch button};
+  \node[blk] (home) at (-5.2,-1.0) {Slot sensors};
+  \node[blk] (enc)  at (-5.2,-2.0) {Motor encoder};
+  \node[blk] (tach) at (-5.2,-3.0) {Fan tach};
+  \node[blk] (fan)  at (5.2, 2.5) {Fan};
+  \node[blk] (mot)  at (5.2, 1.5) {L293B + gearmotor};
+  \node[blk] (aud)  at (5.2, 0.5) {Amp + speaker};
+  \node[blk] (air)  at (5.2,-0.5) {Air bar LEDs};
+  \node[blk] (tube) at (5.2,-1.5) {Target LEDs};
+  \node[blk] (bled) at (5.2,-2.5) {Button LED};
+  \foreach \n in {ball,hand,pot,btn,home,enc,tach} \draw[->] (\n.east) -- (u1.west |- \n.east);
+  \foreach \n in {fan,mot,aud,air,tube,bled} \draw[->] (u1.east |- \n.west) -- (\n.west);
+\end{tikzpicture}
+\caption{Block diagram. Power: 12\,V (fan, motor, button LED) and 5\,V (Nucleo, sensors, amp, target LEDs).}
+\end{figure}
+
+\subsection{State Machine Design}
+
+The firmware is event-driven. Each pass of the main loop runs the event checkers, which poll the sensors and the
+software timers and post events to a 32-entry queue. Then one event is taken from the queue and passed to
+\texttt{executeService()}, which hands it to the service or state machine that owns it. Nothing in the loop waits.
+Interrupts only count encoder edges and fan tach pulses; they never post events.
+
+Four state machines run side by side (Section~\ref{sec:sm}):
+\begin{itemize}[nosep]
+  \item \textbf{Game}: WELCOME, SPOOLING, PLAYING and HOMING.
+  \item \textbf{Round}, active only in PLAYING: REPOSITIONING, HOLDING, and INACTIVE between rounds.
+  \item \textbf{Pump}, active only in PLAYING: counts full lever strokes.
+  \item \textbf{Fan}: IDLE, SPOOLING, HOLDING (4000\,RPM), TRACKING (ball height control) and FAULT.
+\end{itemize}
+
+Game rules: 3 rounds and 45\,s of play. At power-up, and after every game, the pointer arm drives back to the home
+slot sensor. START only begins a game when the arm is at home. The fan then spools to 4000\,RPM while the
+speaker beeps ``3, 2, 1, go''; the game starts when the fan has read at least 3900\,RPM three times in a row and the
+3.5\,s countdown is over. If the fan is not at speed within 15\,s, the game is cancelled. When the game starts, the
+air bar fills, the arm starts its 45\,s sweep, and the first target LED lights. The 3 LEDs are each used once, in one
+of the 6 possible orders, chosen at random at the start of the game. The speaker beeps the LED number (top 3 beeps,
+middle 2, bottom 1), then plays a tone that follows the ball height.
+
+In each round, the player has 12\,s to move the ball to the lit target. Then a 3\,s hold window starts. The round is
+good if the ball is within $\pm2$\,cm of the target for at least 1.5\,s (50\,\%) in total during the window; the time
+does not need to be continuous. The ball counts as in or out of the band only after 3 sensor checks in a row (30\,ms).
+One round is 12\,s + 3\,s = 15\,s, so 3 rounds fill the 45\,s. The player wins with 2 or more good rounds. After round
+3, the fan stops, all LEDs go off, the win or lose tune plays 3 times and the arm homes. The game ends on the round
+count: when the arm reaches the end slot sensor, only the arm stops.
+
+The hand sets the ball height in 3 zones, one per target LED: about 20--34\,cm for the bottom LED, 35--46\,cm for the
+middle LED and 47--64\,cm for the top LED, with 1.5\,cm of hysteresis at each border. With no hand, the fan holds
+4000\,RPM. Ball control runs in the main loop, not in an interrupt: every 10\,ms the ball sensor posts a filtered
+distance, a height PID (gains per LED level) turns the height error into a fan RPM target, and an RPM loop on the
+tach (feed-forward from the measured fan curve plus PID) sets the PWM duty.
+
+The electronic air supply is shown on the 10-LED air bar, 10\,\% per LED. Air drains by fan duty $\times$ time: a full
+bar lasts one round (15\,s) at 53.8\,\% duty, the duty that holds the ball near 3950\,RPM, so blowing harder uses air
+faster. The game starts with a full bar, so the player must pump the lever to have air for rounds 2 and 3. Each full
+stroke (lever to minimum, to maximum and back to minimum) adds 10\,\%, one LED, up to 100\,\%. When the air runs out,
+the fan stops and the ball falls until the player pumps again.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{L{5.2cm} Y}
+\toprule
+\textbf{Event} & \textbf{Posted when} \\
+\midrule
+START\_BUTTON\_PRESSED          & Launch button pressed (debounced) \\
+FAN\_RPM\_READY                 & New fan tach RPM reading (every 50\,ms) \\
+FAN\_SPOOLED                    & Fan at $\geq$ 3900\,RPM for 3 readings in a row and the 3.5\,s countdown is over \\
+FAN\_SPOOL\_FAILED              & Fan not at speed within 15\,s of START \\
+MOTOR\_HOME\_CHANGED            & Home slot sensor changes (value 1 = arm at home) \\
+MOTOR\_END\_CHANGED             & End slot sensor changes (value 1 = arm at the end) \\
+MOTOR\_CONTROL\_TICK            & Every 10\,ms: run the arm position loop \\
+MOTOR\_FAULT                    & Arm stalls, moves the wrong way or misses the home sensor \\
+LEVER\_REACHED\_MINIMUM / MAXIMUM & Lever enters its low or high end zone (30\,\% of travel) \\
+PUMP\_COMPLETE                  & Pump machine sees one full stroke \\
+HAND\_PRESENT / CHANGED / REMOVED & Hand comes into range, moves, or leaves \\
+BALL\_SAMPLE\_READY             & Every 10\,ms: which target band the ball is in (0 = none, 1--3) \\
+BALL\_HEIGHT\_READY             & Every 10\,ms: filtered ball distance in mm, for height control \\
+REPOSITION\_TIMEOUT             & 12\,s reposition time ends \\
+HOLDING\_TIMEOUT                & 3\,s hold window ends \\
+ROUND\_PASSED / ROUND\_FAILED   & Posted by the round machine at the end of the hold window \\
+STATUS\_TIMEOUT                 & Every 0.5\,s: print the game status over serial \\
+STOP\_REQUESTED, GAME\_TIMEOUT, HELP\_REQUESTED & Serial debug keys x, t and ? (key p posts PUMP\_COMPLETE) \\
+QUEUE\_OVERFLOW                 & Event queue was full; the game resets \\
+\bottomrule
+\end{tabularx}
+\caption{Events.}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{L{4.2cm} Y}
+\toprule
+\textbf{Service} & \textbf{Job} \\
+\midrule
+Event checkers   & Poll sensors and timers each loop pass; post events (game\_events.c) \\
+Dispatcher       & Pop one event per pass and route it to its service or state machine (executeService) \\
+Fan              & Spool-up check, 4000\,RPM hold, ball height tracking, tach fault; RPM loop on each tach reading \\
+Ball height      & Hand zone to target height; height PID to fan RPM target, every 10\,ms \\
+Air model        & Drain by fan duty $\times$ time while playing; +10\,\% on each PUMP\_COMPLETE; air bar LEDs \\
+Clock arm        & Home at power-up and after each game; sweep across the 45\,s game; stall detection \\
+Round timer      & One software timer that posts REPOSITION\_TIMEOUT and HOLDING\_TIMEOUT \\
+Sounds           & Welcome tune, 3-2-1-go countdown, target beeps, ball-height tone, win and lose tunes ($\times$3) \\
+Status           & Serial status line every 0.5\,s \\
+\bottomrule
+\end{tabularx}
+\caption{Services.}
+\end{table}
+
+\begin{lstlisting}
+main():
+  initProject()                    // hardware, queue, services, state machines
+  loop:
+    checkEvents()                  // poll sensors and timers, post events
+    sendEvent()                    // pop ONE event -> executeService(event)
+    serviceSerialOutput(); updateSounds()
+
+executeService(ev):
+  LEVER_REACHED_*                    -> PumpSM
+  BALL_SAMPLE_READY, *_TIMEOUT       -> RoundSM
+  BALL_HEIGHT_READY                  -> fan: height control
+  FAN_RPM_READY                      -> fan: RPM loop, spool-up check
+  MOTOR_CONTROL_TICK                 -> arm position loop
+  everything else                    -> GameSM
+
+GameSM(ev):
+  WELCOME:   START [arm at home]     -> spool fan to 4000 RPM, 3-2-1 beeps; SPOOLING
+             START [arm not home]    -> send arm home; HOMING
+  SPOOLING:  FAN_SPOOLED             -> pick LED order; air 100 %; start arm sweep;
+                                        StartRound(); PLAYING
+             FAN_SPOOL_FAILED        -> EndGame(STOPPED)
+  PLAYING:   PUMP_COMPLETE           -> AddAir()
+             HAND_PRESENT/CHANGED/REMOVED -> set hand zone; update fan
+             MOTOR_END_CHANGED [at end], MOTOR_FAULT -> stop arm
+             ROUND_PASSED/FAILED     -> if passed: good++
+               [round < 3]           -> StartRound()
+               [round = 3]           -> EndGame(good >= 2 ? WON : LOST)
+  HOMING:    MOTOR_HOME_CHANGED [at home] or MOTOR_FAULT -> stop arm; WELCOME
+  any state: STOP_REQUESTED, QUEUE_OVERFLOW -> EndGame(STOPPED or ERROR)
+
+RoundSM(ev):                         // only while PLAYING
+  REPOSITIONING: REPOSITION_TIMEOUT  -> inRange = 0; start 3 s timer; HOLDING
+  HOLDING:       BALL_SAMPLE_READY   -> if ball in +/-2 cm band: inRange += sample time
+                 HOLDING_TIMEOUT     -> post inRange >= 1.5 s ? ROUND_PASSED : ROUND_FAILED;
+                                        INACTIVE
+
+PumpSM(ev):                          // only while PLAYING
+  WAIT_MIN:     LEVER_MIN            -> WAIT_MAX
+  WAIT_MAX:     LEVER_MAX            -> WAIT_RETURN
+  WAIT_RETURN:  LEVER_MIN            -> post PUMP_COMPLETE; WAIT_MAX
+
+StartRound():  light next LED in the order; beep its number; start 12 s timer; REPOSITIONING
+EndGame(r):    fan off; air bar and LEDs off; stop arm; win/lose tune x3 (else welcome tune);
+               WELCOME; if arm not at home: send arm home; HOMING
+AddAir():      air += 10 % (1 LED), max 100 %
+\end{lstlisting}
+
+%==================================================================
+\clearpage
+\section{Schematics}
+
+\begin{figure}[H]
+\centering
+\includegraphics[angle=90,height=0.85\textheight]{figures/system_schematic.png}
+\caption{Full schematic.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[height=7cm]{figures/photo_inside_1.jpg}\hfill
+\includegraphics[height=7cm]{figures/photo_inside_2.jpg}
+\caption{Inside the base. Left: Nucleo, a Sharp IR sensor, the air bar LEDs and the wiring. Right: the speaker and
+its board, the air bar driver and the labelled wire harness.}
+\end{figure}
+
+% No image yet. Add figures/sch_power.png, then uncomment.
+% \begin{figure}[H]\centering\includegraphics[width=0.75\textwidth]{figures/sch_power.png}\caption{Power. Grounds tied at one point.}\end{figure}
+
+\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/sch_mcu.png}\caption{Controller pin map (Nucleo-F446ZE).}\end{figure}
+
+\begin{figure}[H]\centering\includegraphics[width=0.75\textwidth]{figures/sch_sharp.png}
+\caption{Sharp GP2Y0A02YK0F IR sensors (ball and hand), 20--150\,cm, on 5\,V. Analog output to the ADC. Voltage is
+converted to distance with a calibration curve. The hand distance selects one of 3 ball heights, one per target LED.}\end{figure}
+
+\begin{figure}[H]\centering\includegraphics[width=0.45\textwidth]{figures/sch_pot.png}
+\caption{Lever pot. 3.3\,V divider, wiper to PF5 (ADC). One full stroke (minimum, maximum, back to minimum) counts as one pump.}\end{figure}
+
+\begin{figure}[H]\centering\includegraphics[width=0.85\textwidth]{figures/sch_slots.png}
+\caption{Home and end slot sensors, Omron EE-SX1042 (the emitter and phototransistor symbols stand in for the
+EE-SX1042); 22\,k$\Omega$/47\,k$\Omega$ divider and 0.1\,\textmu F filter on each output (HOME\_SLOT, END\_SLOT).}\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[height=6cm]{figures/board_slots_front.jpg}\hspace{1cm}
+\includegraphics[height=6cm]{figures/board_slots_back.jpg}
+\caption{Slot sensor protoboard, front (left) and back (right).}\end{figure}
+
+\begin{figure}[H]\centering\includegraphics[width=0.5\textwidth]{figures/sch_fan.png}
+\caption{Fan. 12\,V 4-wire fan; PWM sets speed; tach gives RPM and stall detection.}\end{figure}
+
+\begin{figure}[H]\centering\includegraphics[width=0.75\textwidth]{figures/sch_motor.png}
+\caption{Gearmotor. L293 H-bridge on 12\,V with flyback diodes (1N4001); TXB0104 level shifter between the 3.3\,V
+controller and the 5\,V encoder lines.}\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[height=5.6cm]{figures/board_motor_front.jpg}\hfill
+\includegraphics[height=5.6cm]{figures/board_motor_back.jpg}
+\caption{Motor driver protoboard, front (left) and back (right).}\end{figure}
+
+% No image yet. Add figures/sch_encoder.png, then uncomment.
+% \begin{figure}[H]\centering\includegraphics[width=0.75\textwidth]{figures/sch_encoder.png}
+% \caption{Encoder. Level-shifted to 3.3\,V. Pointer angle tracks elapsed game time.}\end{figure}
+
+\begin{figure}[H]\centering\includegraphics[width=0.55\textwidth]{figures/sch_audio.png}
+\caption{Audio. Timer PWM (SPK\_PWM) into a PAM8302 class-D amp on 5\,V, driving the speaker.}\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[height=7cm]{figures/board_speaker_front.jpg}\hspace{1cm}
+\includegraphics[height=7cm]{figures/board_speaker_back.jpg}
+\caption{Speaker protoboard with the PAM8302 amp and the speaker (left), and the back of the board (right).}\end{figure}
+
+\begin{figure}[H]\centering\includegraphics[width=\textwidth]{figures/sch_airbar.png}
+\caption{Air bar. 10 LEDs, each switched by a 2N3904 from a GPIO pin; number lit shows the air level.}\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[height=5.5cm]{figures/board_airbar_front.jpg}\hfill
+\includegraphics[height=5.5cm]{figures/board_airbar_back.jpg}
+\caption{10-LED air bar driver protoboard, front (left) and back (right).}\end{figure}
+
+\begin{figure}[H]\centering\includegraphics[width=0.55\textwidth]{figures/sch_tube.png}
+\caption{Target LEDs. 3 LEDs on 5\,V, switched by 2N3904s; one lit at a time.}\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[height=9cm]{figures/board_tube_led.jpg}
+\caption{One target LED circuit inside the tube's LED holder: the LED and its 2N3904 are wired point to point, with
+heat-shrink over the joints.}\end{figure}
+
+% No image yet. Add figures/sch_btnled.png, then uncomment.
+% \begin{figure}[H]\centering\includegraphics[width=0.75\textwidth]{figures/sch_btnled.png}
+% \caption{Button LED. PWM through a 2N3904 so it can fade in and out.}\end{figure}
+
+%==================================================================
+\clearpage
+\section{Bill of Materials}
+
+\begin{table}[H]
+\centering\footnotesize
+\renewcommand{\arraystretch}{1.1}% tighter rows so the whole BOM fits on one page
+\begin{tabularx}{\textwidth}{L{1.7cm} c Y L{2.6cm} r r}
+\toprule
+\textbf{Vendor} & \textbf{Qty} & \textbf{Item / Purpose} & \textbf{Part \#} & \textbf{Unit (\$)} & \textbf{Total (\$)} \\
+\midrule
+\multicolumn{6}{l}{\textit{Purchased}} \\
+Adafruit      & 1 & \href{https://www.adafruit.com/product/2130}{PAM8302 2.5\,W class-D amp}. Drives the speaker. & 2130 & 3.95 & 3.95 \\
+Adafruit      & 1 & \href{https://www.adafruit.com/product/1314}{Speaker, 3\,in, 4\,$\Omega$, 3\,W}. Audio output. & 1314 & 1.95 & 1.95 \\
+Adafruit      & 1 & \href{https://www.adafruit.com/product/1190}{Arcade button with LED, 60\,mm, red}. Launch button. & 1190 & 5.95 & 5.95 \\
+DigiKey       & 1 & \href{https://www.digikey.com/en/products/detail/sanyo-denki-america-inc/9GA0812P4G0011/8285299}{Sanyo Denki San Ace 80\,mm 12\,V PWM fan, 4-wire, 67.4\,CFM}. Levitation air. & 9GA0812P4G0011 & 28.90 & 28.90 \\
+McMaster-Carr & 1 & \href{https://www.mcmaster.com/9245K51-9245K512/}{Clear tube, 1.8\,in ID, 48\,in long}. Levitation tube. & 9245K51 & 18.24 & 18.24 \\
+McMaster-Carr & 1 & \href{https://www.mcmaster.com/1942N512/}{Extension spring, 50\,mm long, 10\,mm OD, 0.9\,mm wire}. Lever return. & 1942N512 & 15.73 & 15.73 \\
+DigiKey       & 1 & \href{https://www.digikey.com/en/products/detail/soldered-electronics/333038/21720451}{Resistor kit}. & 333038 & 10.94 & 10.94 \\
+Amazon        & 1 & \href{https://www.amazon.com/dp/B07S8VCSY5}{Ping-pong balls, white, 6 pack}. & B07S8VCSY5 & 3.99 & 3.99 \\
+\midrule
+\multicolumn{6}{l}{\textit{From lab kit (no cost)}} \\
+Kit & 1 & STM32 Nucleo-F446ZE. Main controller. & -- & -- & -- \\
+Kit & 1 & L293B H-bridge IC on a hand-built driver board. Gearmotor drive. & L293B & -- & -- \\
+Kit & 2 & UL-rated power supplies, 12\,V and 5\,V. Fan and logic power. & -- & -- & -- \\
+Kit & 1 & Potentiometer. Lever angle sensing. & -- & -- & -- \\
+Kit & 1 & 10\,\textmu F capacitor. Sharp sensor supply bypass. & -- & -- & -- \\
+Kit & 1 & Breadboard, wires, resistors. Prototyping. & -- & -- & -- \\
+\todo{source} & 1 & DC gearmotor with quadrature encoder \todo{model, gear ratio}. Time pointer. & -- & -- & -- \\
+\midrule
+\multicolumn{6}{l}{\textit{From MRSD lab (no cost)}} \\
+MRSD Lab & 2 & Sharp GP2Y0A21YK0F IR distance sensor, 10--80\,cm. Ball height and hand height. & 136 & -- & -- \\
+MRSD Lab & 2 & JST PH 3-pin female cable, 30\,cm. Sharp sensor wiring. & 117 & -- & -- \\
+MRSD Lab & 13 & LEDs. 10 for the air bar, 3 for the tube targets. & -- & -- & -- \\
+MRSD Lab & 2 & Omron EE-SX1042 slot sensors. Pointer home and end positions. & EE-SX1042 & -- & -- \\
+MRSD Lab \textcolor{red}{?} & 14 & 2N3904 NPN transistors. LED switches: air bar (10), targets (3), button LED (1). & 2N3904 & -- & -- \\
+MRSD Lab & -- & Protoboards and JST connectors. Driver and sensor boards. & -- & -- & -- \\
+\midrule
+\multicolumn{5}{r}{Parts subtotal} & 89.65 \\
+\multicolumn{5}{r}{Shipping allowance (assumption)} & 20.00 \\
+\multicolumn{5}{r}{\textbf{Estimated total}} & \textbf{109.65} \\
+\multicolumn{5}{r}{Class budget} & 150.00 \\
+\multicolumn{5}{r}{Remaining} & 40.35 \\
+\bottomrule
+\end{tabularx}
+\caption{Bill of materials. Item names link to the vendor pages.}
+\end{table}
+
+%==================================================================
+\section{Final State Machine}
+\label{sec:sm}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[>=Stealth,font=\footnotesize,
+  st/.style={draw,thick,rounded corners,align=center,text width=3.3cm,minimum height=1.45cm,fill=blue!6},
+  fst/.style={st,fill=violet!8},
+  lbl/.style={align=center,inner sep=1.5pt}]
+  %---------------- GAME region ----------------
+  \node[anchor=west,font=\footnotesize\bfseries] at (-2.6,2.4) {GAME};
+  % PLAYING superstate (holds the ROUND machine)
+  \draw[dashed,thick,rounded corners,fill=gray!6] (9.6,-3.0) rectangle (23.0,-8.9);
+  \node[anchor=north west,font=\footnotesize\bfseries,align=left] at (9.7,-3.1) {PLAYING\\[-1pt]{\normalfont\itshape (ROUND machine inside)}};
+  \node[anchor=north east,align=left,font=\footnotesize\itshape] at (22.9,-3.1)
+    {Internal:\\PUMP\_COMPLETE / +10\,\% air\\HAND\_* / set hand zone\\MOTOR\_END\_CHANGED / stop arm};
+  % states
+  \node[st] (home)   at (-0.5,0)    {\textbf{HOMING}\\send arm home};
+  \node[st] (welc)   at (6.6,0)     {\textbf{WELCOME}\\welcome tune,\\wait for START};
+  \node[st] (spool)  at (14.2,0)    {\textbf{SPOOLING}\\fan to 4000\,RPM,\\3-2-1-go beeps};
+  \node[st] (repos)  at (13.5,-5.9) {\textbf{REPOSITIONING}\\12\,s, move ball\\to the lit LED};
+  \node[st] (hold)   at (20.4,-5.9) {\textbf{HOLDING}\\3\,s window,\\in range $\geq$ 1.5\,s};
+  % initial state (power on)
+  \fill (6.6,2.3) circle (0.12);
+  \node[lbl,left=4pt] at (6.6,2.3) {power on};
+  \draw[->,thick] (6.6,2.18) -- (welc.north);
+  % WELCOME <-> HOMING
+  \draw[->,thick] ([yshift=3mm]welc.west) -- node[lbl,above=1pt]{[arm not at home] /\\send arm home} ([yshift=3mm]home.east);
+  \draw[->,thick] ([yshift=-3mm]home.east) -- node[lbl,below=1pt]{MOTOR\_HOME\_CHANGED\\{}[at home] or\\MOTOR\_FAULT /\\stop arm} ([yshift=-3mm]welc.west);
+  % WELCOME <-> SPOOLING
+  \draw[->,thick] ([yshift=3mm]welc.east) -- node[lbl,above=1pt]{START\_BUTTON\_PRESSED\\{}[arm at home] / spool fan} ([yshift=3mm]spool.west);
+  \draw[->,thick] ([yshift=-3mm]spool.west) -- node[lbl,below=1pt]{FAN\_SPOOL\_FAILED /\\fan off} ([yshift=-3mm]welc.east);
+  % SPOOLING -> PLAYING
+  \draw[->,thick] (spool.south) -- node[lbl,right=3pt]{FAN\_SPOOLED / air 100\,\%,\\arm sweep, light LED} (14.2,-3.0);
+  % initial substate of PLAYING
+  \fill (11.0,-4.4) circle (0.12);
+  \draw[->,thick] (11.12,-4.4) -| ([xshift=-10mm]repos.north);
+  % REPOSITIONING <-> HOLDING
+  \draw[->,thick] (repos) -- node[lbl,above=2pt]{REPOSITION\_\\TIMEOUT} (hold);
+  \draw[->,thick] (hold.south) .. controls +(0,-1.3) and +(0,-1.3) .. (repos.south);
+  \node[lbl] at (16.95,-8.3) {HOLDING\_TIMEOUT $\rightarrow$ ROUND\_PASSED / FAILED\\{}[round $<$ 3] / score, next LED};
+  % PLAYING -> WELCOME at the end of round 3
+  \draw[->,thick] (9.6,-6.4) -| node[lbl,pos=0.78,right=2pt,text width=2.7cm]{ROUND\_PASSED / FAILED [round = 3] / score; fan off, LEDs off, tune $\times$3; then home arm} (welc.south);
+  %---------------- FAN region (concurrent) ----------------
+  \draw[dashed,gray] (-2.8,-9.6) -- (28.6,-9.6);
+  \node[anchor=west,font=\footnotesize\bfseries] at (-2.6,-10.1) {FAN (concurrent)};
+  \node[fst] (fidle)  at (0,-11.6)    {\textbf{IDLE}\\fan off};
+  \node[fst] (fspool) at (6.6,-11.6)  {\textbf{SPOOLING}\\4000\,RPM target};
+  \node[fst] (fhold)  at (13.2,-11.6) {\textbf{HOLDING}\\RPM loop at 4000};
+  \node[fst] (ftrack) at (19.8,-11.6) {\textbf{TRACKING}\\height PID on ball};
+  \node[fst] (ffault) at (26.4,-11.6) {\textbf{FAULT}\\fan off};
+  \fill (-2.6,-11.6) circle (0.12);
+  \draw[->,thick] (-2.48,-11.6) -- (fidle.west);
+  \draw[->,thick] (fidle) -- node[lbl,above=2pt]{START [arm at home]} (fspool);
+  \draw[->,thick] (fspool) -- node[lbl,above=2pt]{$\geq$ 3900\,RPM $\times$3\\and countdown over} (fhold);
+  \draw[->,thick] ([yshift=3mm]fhold.east) -- node[lbl,above=1pt]{ball sample [hand zone,\\air left]} ([yshift=3mm]ftrack.west);
+  \draw[->,thick] ([yshift=-3mm]ftrack.west) -- node[lbl,below=1pt]{HAND\_REMOVED} ([yshift=-3mm]fhold.east);
+  \draw[->,thick] (ftrack) -- node[lbl,above=2pt]{no tach for 4\,s} (ffault);
+  % any fan state -> IDLE
+  \draw[->,thick] (ffault.south) -- ++(0,-0.9) -| node[lbl,below=2pt,pos=0.25]{game over, spool fail, air empty or ball lost (from any fan state) / fan off} (fidle.south);
+  \foreach \n in {fspool,fhold,ftrack} \draw[thick] (\n.south) -- ++(0,-0.9);
+\end{tikzpicture}}
+\caption{State diagram. Labels read EVENT [guard] / action. The GAME and FAN machines run at the same time; the
+ROUND machine runs inside PLAYING. Not drawn: STOP\_REQUESTED and QUEUE\_OVERFLOW reset the game to WELCOME from any
+state; the PUMP machine (Table~\ref{tab:transitions}); from IDLE, the fan goes back to TRACKING on the next ball
+sample once a hand zone is set and air is left.}
+\end{figure}
+
+\begin{table}[H]
+\centering\footnotesize
+\begin{tabularx}{\textwidth}{L{2.4cm} Y Y L{2.3cm}}
+\toprule
+\textbf{State} & \textbf{Event [guard]} & \textbf{Action} & \textbf{Next} \\
+\midrule
+\multicolumn{4}{l}{\textit{Game machine}} \\
+Power on      & [arm not at home]                 & Send arm home                 & HOMING \\
+WELCOME       & START\_BUTTON\_PRESSED [arm at home, not at end] & Spool fan to 4000\,RPM, 3-2-1-go beeps & SPOOLING \\
+WELCOME       & START\_BUTTON\_PRESSED [arm not at home] & Send arm home          & HOMING \\
+HOMING        & MOTOR\_HOME\_CHANGED [at home] or MOTOR\_FAULT & Stop arm         & WELCOME \\
+SPOOLING      & FAN\_SPOOLED                      & Pick LED order, air 100\,\%, start arm sweep, light first LED & PLAYING \\
+SPOOLING      & FAN\_SPOOL\_FAILED                & Fan off, LEDs off             & WELCOME \\
+PLAYING       & PUMP\_COMPLETE                    & +10\,\% air (1 LED), max 100\,\% & (same) \\
+PLAYING       & HAND\_PRESENT / CHANGED / REMOVED & Set hand zone, update fan     & (same) \\
+PLAYING       & MOTOR\_END\_CHANGED [at end] or MOTOR\_FAULT & Stop arm           & (same) \\
+PLAYING       & ROUND\_PASSED / FAILED [round $<$ 3] & Count a good round; light next LED & (same) \\
+PLAYING       & ROUND\_PASSED / FAILED [round = 3] & Win if $\geq$ 2 good rounds; fan off, LEDs off, tune $\times$3, send arm home & WELCOME, then HOMING \\
+Any           & STOP\_REQUESTED or QUEUE\_OVERFLOW & Fan off, LEDs off, send arm home & WELCOME, then HOMING \\
+\bottomrule
+\end{tabularx}
+\caption{State transition table: game machine.}
+\label{tab:transitions}
+\end{table}
+
+\begin{table}[H]
+\centering\footnotesize
+\begin{tabularx}{\textwidth}{L{2.9cm} Y Y L{2.5cm}}
+\toprule
+\textbf{State} & \textbf{Event [guard]} & \textbf{Action} & \textbf{Next} \\
+\midrule
+\multicolumn{4}{l}{\textit{Round machine (inside PLAYING)}} \\
+REPOSITIONING & REPOSITION\_TIMEOUT (12\,s)       & Start 3\,s hold window        & HOLDING \\
+HOLDING       & BALL\_SAMPLE\_READY               & Add sample time if the ball is within $\pm2$\,cm & HOLDING \\
+HOLDING       & HOLDING\_TIMEOUT (3\,s)           & Post ROUND\_PASSED if in range $\geq$ 1.5\,s, else ROUND\_FAILED & INACTIVE \\
+\midrule
+\multicolumn{4}{l}{\textit{Pump machine (inside PLAYING)}} \\
+WAIT\_MIN     & LEVER\_REACHED\_MINIMUM           & --                            & WAIT\_MAX \\
+WAIT\_MAX     & LEVER\_REACHED\_MAXIMUM           & --                            & WAIT\_RETURN \\
+WAIT\_RETURN  & LEVER\_REACHED\_MINIMUM           & Post PUMP\_COMPLETE           & WAIT\_MAX \\
+\midrule
+\multicolumn{4}{l}{\textit{Fan machine}} \\
+IDLE          & START\_BUTTON\_PRESSED [arm at home] & 4000\,RPM target           & SPOOLING \\
+SPOOLING      & FAN\_RPM\_READY [$\geq$ 3900\,RPM $\times$3, countdown over] & Post FAN\_SPOOLED & HOLDING \\
+SPOOLING      & FAN\_RPM\_READY [15\,s, not at speed] & Fan off, post FAN\_SPOOL\_FAILED & IDLE \\
+HOLDING or IDLE & BALL\_HEIGHT\_READY [hand zone set, air left, ball seen] & Start height PID & TRACKING \\
+TRACKING      & HAND\_REMOVED                     & RPM loop at 4000              & HOLDING \\
+TRACKING      & BALL\_HEIGHT\_READY [ball lost 0.3\,s or too high] & Fan off      & IDLE \\
+TRACKING      & BALL\_HEIGHT\_READY [no tach for 4\,s] & Fan off                  & FAULT \\
+Any           & Game over or air empty            & Fan off                       & IDLE \\
+\bottomrule
+\end{tabularx}
+\caption{State transition table: round, pump and fan machines.}
+\end{table}
+%==================================================================
+\section{Code Files}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{L{4.2cm} Y}
+\toprule
+\textbf{File} & \textbf{Purpose} \\
+\midrule
+\multicolumn{2}{l}{\textit{Game framework (src/)}} \\
+main.c                         & Initializes all hardware and modules, then runs the main loop: event checkers, then dispatch of queued events. \\
+game\_framework.c & Fixed-size event queue (32 entries): post, pop and dispatch events; reports queue overflow. \\
+game\_events.c & Event checkers: start button debounce, hand and ball samples, lever limits, slot sensors, fan RPM, round timers. \\
+game\_stateMachine.c & Game, round and pump state machines (WELCOME, SPOOLING, PLAYING, HOMING); random LED order and hold-time scoring. \\
+game\_services.c & Services that act on events: fan spool-up and hold, ball height control, air budget and air bar, status printing, win or lose. \\
+\midrule
+\multicolumn{2}{l}{\textit{Sensing and control (src/)}} \\
+sensors.c & ADC readings for ball, hand and lever; ball filter and target band; hand distance; start button and slot sensor inputs. \\
+ball\_calibration.c            & Ball sensor calibration table: ADC reading to ball distance in mm. \\
+ball\_height\_control.c & Maps hand zone to a ball height target and runs the height PID that sets the fan RPM target. \\
+fan\_control.c & Fan RPM loop: feed-forward from the measured fan curve plus PID on the tach RPM. \\
+motor\_position.c & Clock arm control: PD position loop on the encoder, sweep across the game time, homing and stall detection. \\
+\midrule
+\multicolumn{2}{l}{\textit{Outputs (src/)}} \\
+motor.c & Fan PWM duty and gearmotor power (direction pins plus enable PWM). \\
+led.c & Air bar (10 LEDs) and target LEDs (3). \\
+speaker.c & Speaker tone output with Timer 3 PWM. \\
+sounds.c & Non-blocking tunes and cues: welcome tune, 3-2-1-go countdown, target beeps, win and lose tunes. \\
+serial.c & Non-blocking USART3 output for status and debug messages. \\
+\midrule
+\multicolumn{2}{l}{\textit{Register-level drivers (hardware-edited/)}} \\
+stm32f446xx\_gpio\_mort.c & GPIO setup: analog inputs, digital inputs, LED outputs, alternate functions for PWM and serial. \\
+stm32f446xx\_timer\_mort.c & Timer 2 microsecond clock, Timer 1 fan PWM (25\,kHz), Timer 10 motor PWM (30\,kHz). \\
+stm32f446xx\_adc\_mort.c & ADC3 scan of the ball, hand and lever inputs. \\
+stm32f446xx\_\allowbreak dma\_controller\_mort.c & DMA2 Stream 0 copies ADC3 results to memory. \\
+stm32f446xx\_\allowbreak interruptcontroller\_mort.c & EXTI interrupts for the motor encoder and the fan tach pulse count. \\
+\bottomrule
+\end{tabularx}
+\caption{Source files. The course-provided files in hardware/ (startup, clock, RCC, USART3) are not listed.}
+\end{table}
+
+%==================================================================
+\section{Source Code}
+
+\lstset{language=C,basicstyle=\ttfamily\footnotesize,keywordstyle=\color{blue!60!black},
+  numbers=left,numberstyle=\tiny\color{gray},numbersep=6pt}
+% Looks for each file in code/, then in the project root. A missing file gives a red note, not a stop.
+\newcommand{\codefile}[1]{\subsubsection*{\texttt{\detokenize{#1}}}%
+  \IfFileExists{code/#1}{\lstinputlisting{code/#1}}{%
+    \IfFileExists{#1}{\lstinputlisting{#1}}{\todo{upload code/\detokenize{#1}}}}}
+
+\subsection{Game framework}
+\codefile{main.c}
+\codefile{game_framework.c}
+\codefile{game_events.c}
+\codefile{game_stateMachine.c}
+\codefile{game_services.c}
+
+\subsection{Sensing and control}
+\codefile{sensors.c}
+\codefile{ball_calibration.c}
+\codefile{ball_height_control.c}
+\codefile{fan_control.c}
+\codefile{motor_position.c}
+
+\subsection{Outputs}
+\codefile{motor.c}
+\codefile{led.c}
+\codefile{speaker.c}
+\codefile{sounds.c}
+\codefile{serial.c}
+
+\subsection{Register-level drivers}
+\codefile{stm32f446xx_gpio_mort.c}
+\codefile{stm32f446xx_timer_mort.c}
+\codefile{stm32f446xx_adc_mort.c}
+\codefile{stm32f446xx_dma_controller_mort.c}
+\codefile{stm32f446xx_interruptcontroller_mort.c}
+
+%==================================================================
+\section{Lessons Learned}
+
+\subsection*{What we wish we had done earlier or spent more time on}
+\begin{itemize}[nosep]
+  \item \todo{lesson}
+\end{itemize}
+
+\subsection*{What we should not have done}
+\begin{itemize}[nosep]
+  \item \todo{lesson}
+\end{itemize}
+
+\end{document}

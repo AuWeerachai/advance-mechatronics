@@ -1,8 +1,0 @@
-{
-  "user_observation": "Good hover now during middle trial",
-  "command": "--start middle --hover-rpm 4360 --max-rpm 4600",
-  "middle_in_band_percent": 99.5,
-  "middle_hold_seconds": 10,
-  "mean_measured_rpm": 4224,
-  "top": "Not tuned; stopped at upper position limit."
-}

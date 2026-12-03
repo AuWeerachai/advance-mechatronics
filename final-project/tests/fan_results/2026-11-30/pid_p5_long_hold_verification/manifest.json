@@ -1,8 +1,0 @@
-{
-  "kp": 5,
-  "ki": 0.5,
-  "kd": 2.2,
-  "reference_rate_mm_s": 20,
-  "results": "Direct middle: 25 s. Bottom then middle: 20 s each.",
-  "limitations": "Bottom approach overshoots. Transition to middle remains slow. Direct middle shows no sustained upward drift; sequential middle ends near center but longer settled hold still unverified. Host controller only; no production firmware update."
-}

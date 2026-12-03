@@ -1,17 +1,16 @@
+#include "game_events.h"
+
 #ifndef GAME_STATEMACHINE_H
 #define GAME_STATEMACHINE_H
-
-#include "game_events.h"
 
 enum GameState
 {
     WELCOME,
-    SPOOLING, // START pressed: fan spinning up to 4000 RPM before the game clock starts.
+    SPOOLING,
     PLAYING,
     HOMING
 };
 
-// Pump progress is separate from the clock arm and game states.
 enum PumpState
 {
     PUMP_WAIT_FOR_MINIMUM,
@@ -45,16 +44,16 @@ struct TargetStatus
     uint32_t timeInRange;
 };
 
-// Read-only target information for status output.
+void initAllStateMachines(void);
+enum GameState readGameState(void);
+void runGameStateMachine(struct Event event);
+
+void runCycleStateMachine(struct Event event);
+enum RoundState readCycleState(void);
 const struct TargetStatus * readTargetCurrent(void);
 
-void initAllStateMachines(void);
-void resetPumpStateMachine(void);
-void runGameStateMachine(struct Event event);
-uint32_t advancePumpStroke(enum PumpState *state, enum EventType limit);
 void runPumpStateMachine(struct Event event);
-void runCycleStateMachine(struct Event event);
-enum GameState readGameState(void);
-enum RoundState readCycleState(void);
+uint32_t advancePumpStroke(enum PumpState *state, enum EventType limit);
+void resetPumpStateMachine(void);
 
 #endif

@@ -1,16 +1,17 @@
+#include <stdint.h>
+
 #ifndef SERIAL_H
 #define SERIAL_H
 
-#include <stdint.h>
-
-#define SERIAL_MESSAGE_SIZE 384U
+#define SERIAL_MESSAGE_SIZE 384
 
 void initSerial(void);
-uint32_t readSerialCharacter(char * character);
-// Returns 0 if the previous message is still being sent; never waits.
+void serviceSerialOutput(void);
+
 uint32_t beginSerialMessage(void);
 void writeSerialText(const char * text);
 void writeSerialNumber(uint32_t number);
-void serviceSerialOutput(void);
+
+uint32_t readSerialCharacter(char * character);
 
 #endif
